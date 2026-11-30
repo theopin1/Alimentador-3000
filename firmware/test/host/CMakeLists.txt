@@ -39,3 +39,12 @@ add_executable(test_command test_command.c)
 target_link_libraries(test_command PRIVATE command unity)
 target_compile_options(test_command PRIVATE -Wall -Wextra -Werror)
 add_test(NAME command COMMAND test_command)
+
+add_library(feed_report STATIC ${COMPONENTS_DIR}/feed_report/feed_report.c)
+target_include_directories(feed_report PUBLIC ${COMPONENTS_DIR}/feed_report/include)
+target_compile_options(feed_report PRIVATE -Wall -Wextra -Werror)
+
+add_executable(test_feed_report test_feed_report.c)
+target_link_libraries(test_feed_report PRIVATE feed_report unity)
+target_compile_options(test_feed_report PRIVATE -Wall -Wextra -Werror)
+add_test(NAME feed_report COMMAND test_feed_report)
