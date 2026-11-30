@@ -21,6 +21,10 @@ export interface Device {
   location_lng: string | number | null;
   status: DeviceStatus;
   paired_at: ISODate | null;
+  /** Spec 001: última vez que o alimentador falou com a API. */
+  last_seen_at?: ISODate | null;
+  /** Spec 001: visto nos últimos 3 minutos. */
+  is_online?: boolean;
   created_at: ISODate;
   updated_at: ISODate;
   latest_telemetry?: TelemetryReading | null;

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Requests\StoreFeedingScheduleRequest;
 use App\Models\Device;
 use App\Models\FeedingSchedule;
@@ -19,7 +20,7 @@ final class FeedingScheduleController extends Controller
 
     public function deviceSchedules(Request $request): JsonResponse
     {
-        $device = $request->get('authenticated_device');
+        $device = AuthenticateDevice::device($request);
 
         $schedules = $this->feedingService->listActiveSchedulesForDevice($device);
 

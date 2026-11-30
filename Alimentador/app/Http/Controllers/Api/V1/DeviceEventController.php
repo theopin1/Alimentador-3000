@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\FeedingEventStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Requests\StoreFeedingReportRequest;
 use App\Services\FeedingService;
 use Illuminate\Http\JsonResponse;
@@ -21,7 +22,7 @@ final class DeviceEventController extends Controller
     public function store(StoreFeedingReportRequest $request): JsonResponse
     {
         [$event, $created] = $this->feedingService->recordScheduledFeeding(
-            device: $request->get('authenticated_device'),
+            device: AuthenticateDevice::device($request),
             scheduleId: $request->validated('schedule_id'),
             portionGrams: (int) $request->validated('portion_grams'),
             executedAt: Carbon::parse($request->validated('executed_at'))->utc(),

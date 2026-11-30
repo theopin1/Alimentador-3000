@@ -30,10 +30,6 @@ final class TelemetryService
                 'read_at' => $this->readAt($data['read_at'] ?? null),
             ]);
 
-            if ($device->status !== 'online') {
-                $device->update(['status' => 'online']);
-            }
-
             $this->evaluateAlerts($device, $reading);
 
             Log::debug('Telemetria registrada.', [

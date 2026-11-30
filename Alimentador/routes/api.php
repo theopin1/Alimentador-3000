@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\FeedingEventController;
 use App\Http\Controllers\Api\V1\FeedingScheduleController;
 use App\Http\Controllers\Api\V1\TelemetryController;
 use App\Http\Middleware\AuthenticateDevice;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/v1/health', fn () => response()->json([
@@ -22,7 +23,9 @@ Route::prefix('v1/auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
 });
 
+// Spec 001: sem o limite global por IP; o AuthenticateDevice limita por dispositivo.
 Route::middleware(AuthenticateDevice::class)
+    ->withoutMiddleware(ThrottleRequests::class.':api')
     ->prefix('v1/ingest')
     ->group(function () {
         Route::post('/telemetry', [TelemetryController::class, 'ingest']);

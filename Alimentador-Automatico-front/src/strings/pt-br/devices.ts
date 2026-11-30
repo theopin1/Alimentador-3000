@@ -6,6 +6,8 @@ export const devicesStrings = {
   addAriaLabel: 'Cadastrar alimentador',
   card: {
     noReadings: 'Sem leituras',
+    online: 'Online',
+    offline: 'Offline',
     lastReading: (value: string) => `Última leitura: ${value}`,
     reservoir: 'Reservatório',
     humidity: 'Umidade',

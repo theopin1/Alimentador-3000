@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\FeedingEventStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Requests\StoreCommandResultRequest;
 use App\Services\FeedingService;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +21,7 @@ final class DeviceCommandController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $device = $request->get('authenticated_device');
+        $device = AuthenticateDevice::device($request);
         $command = $this->feedingService->nextPendingCommand($device);
 
         return response()->json([
@@ -38,7 +39,7 @@ final class DeviceCommandController extends Controller
     public function result(StoreCommandResultRequest $request, int $command): JsonResponse
     {
         $event = $this->feedingService->recordCommandResult(
-            device: $request->get('authenticated_device'),
+            device: AuthenticateDevice::device($request),
             commandId: $command,
             status: FeedingEventStatus::from($request->validated('status')),
         );

@@ -48,4 +48,17 @@ describe('DeviceCard: liberar comida (spec 004)', () => {
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.queryByText('Não foi possível liberar a comida. Tente novamente.')).not.toBeInTheDocument();
   });
+
+  it.each([
+    [true, 'Online'],
+    [false, 'Offline'],
+  ])('AC-DEV-08: is_online %s aparece como "%s"', (isOnline, label) => {
+    render(
+      <ToastProvider>
+        <DeviceCard device={{ ...device, is_online: isOnline } as Device} />
+      </ToastProvider>,
+    );
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
 });
