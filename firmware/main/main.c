@@ -10,6 +10,7 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
+#include "nvs.h"
 #include "esp_netif.h"
 #include "esp_http_client.h"
 #include "esp_sntp.h"
@@ -232,19 +233,34 @@ void wifi_init_sta(void) {
 
 /* ---------- NTP ---------- */
 
+/* Chamado pelo SNTP a cada sincronização bem-sucedida. */
+static void on_time_synced(struct timeval *tv) {
+    (void)tv;
+    if (!g_time_synced) {
+        ESP_LOGI(TAG, "Tempo sincronizado.");
+    }
+    g_time_synced = true;
+}
+
+/* REQ-FWS-01 e REQ-FWS-09: inicia o SNTP em segundo plano. Os agendamentos só
+ * são avaliados depois da primeira sincronização real (g_time_synced). */
 static void sync_time(void) {
+    setenv("TZ", CONFIG_ALIMENTADOR_TZ, 1);
+    tzset();
+
     esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
     esp_sntp_setservername(0, "pool.ntp.org");
+    sntp_set_time_sync_notification_cb(on_time_synced);
     esp_sntp_init();
 
     int retry = 0;
-    while (sntp_get_sync_status() == SNTP_SYNC_STATUS_RESET && retry++ < 20) {
+    while (!g_time_synced && retry++ < 20) {
         ESP_LOGI(TAG, "Aguardando NTP... (%d/20)", retry);
         vTaskDelay(pdMS_TO_TICKS(500));
     }
-    setenv("TZ", "BRT3", 1);
-    tzset();
-    ESP_LOGI(TAG, "Tempo sincronizado.");
+    if (!g_time_synced) {
+        ESP_LOGW(TAG, "NTP ainda sem resposta; agendamentos pausados até sincronizar.");
+    }
 }
 
 /* ---------- HC-SR04 ---------- */
@@ -370,17 +386,20 @@ static void fetch_schedules(void) {
 
     static char response[SCHEDULE_RESPONSE_MAX];
     int response_len = 0;
+    int status = 0;
 
     esp_err_t err = esp_http_client_open(client, 0);
     if (err == ESP_OK) {
         esp_http_client_fetch_headers(client);
+        status = esp_http_client_get_status_code(client);
         response_len = esp_http_client_read_response(client, response, sizeof(response) - 1);
     }
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
 
-    if (response_len <= 0) {
-        ESP_LOGW(TAG, "Falha ao buscar schedules");
+    /* REQ-FWS-06: em qualquer falha, mantém a última lista válida. */
+    if (status != 200 || response_len <= 0) {
+        ESP_LOGW(TAG, "Falha ao buscar schedules (HTTP %d, %d bytes)", status, response_len);
         return;
     }
 
@@ -397,6 +416,42 @@ static void fetch_schedules(void) {
     ESP_LOGI(TAG, "Total schedules ativos: %d", (int)g_schedules.count);
 }
 
+/* REQ-FWS-10: o estado dos disparos do dia sobrevive a reinícios. */
+#define FEEDER_NVS_NAMESPACE "feeder"
+#define FEEDER_NVS_KEY       "state"
+
+static void feeder_state_load(void) {
+    nvs_handle_t h;
+    feeder_state_t blob;
+    size_t len = sizeof(blob);
+
+    if (nvs_open(FEEDER_NVS_NAMESPACE, NVS_READONLY, &h) != ESP_OK) {
+        feeder_state_restore(NULL, 0, &g_feeder_state);   /* primeira vez: estado zerado */
+        return;
+    }
+    esp_err_t err = nvs_get_blob(h, FEEDER_NVS_KEY, &blob, &len);
+    nvs_close(h);
+
+    if (err != ESP_OK || !feeder_state_restore(&blob, len, &g_feeder_state)) {
+        ESP_LOGW(TAG, "Estado de disparos ausente ou inválido na NVS; começando do zero.");
+    }
+}
+
+static void feeder_state_save(void) {
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(FEEDER_NVS_NAMESPACE, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = nvs_set_blob(h, FEEDER_NVS_KEY, &g_feeder_state, sizeof(g_feeder_state));
+        if (err == ESP_OK) {
+            err = nvs_commit(h);
+        }
+        nvs_close(h);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Falha ao gravar estado na NVS: %s", esp_err_to_name(err));
+    }
+}
+
 static bool should_feed_now(void) {
     time_t now;
     struct tm t;
@@ -407,6 +462,7 @@ static bool should_feed_now(void) {
     bool fire = feeder_should_fire(&g_schedules, &t, g_time_synced, &g_feeder_state, &fired_id);
     if (fire) {
         ESP_LOGI(TAG, "Agendamento %ld disparado", (long)fired_id);
+        feeder_state_save();
     }
     return fire;
 }
@@ -466,6 +522,7 @@ static void send_telemetry(float reservoir_cm, float bowl_cm,
 void feeder_task(void *pvParameter) {
     servo_init();
     servo_set_angle(0);
+    feeder_state_load();
 
     // Espera Wi-Fi antes de buscar schedules
     xEventGroupWaitBits(wifi_event_group, CONNECTED_BIT, false, true, portMAX_DELAY);
@@ -508,7 +565,6 @@ void telemetry_task(void *pvParameter) {
     xEventGroupWaitBits(wifi_event_group, CONNECTED_BIT, false, true, portMAX_DELAY);
     ESP_LOGI(TAG, "Wi-Fi ok, sincronizando tempo...");
     sync_time();
-    g_time_synced = true;
 
     while (1) {
         // HC-SR04

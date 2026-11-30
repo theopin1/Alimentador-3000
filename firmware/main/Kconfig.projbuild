@@ -16,4 +16,12 @@ menu "Alimentador 3000"
             Fica só no sdkconfig local, que não é versionado.
             Nunca coloque o token direto no código.
 
+    config ALIMENTADOR_TZ
+        string "Fuso horário (formato POSIX TZ)"
+        default "<-03>3"
+        help
+            Fuso usado para interpretar os horários dos agendamentos.
+            Padrão: Brasília, UTC-3, sem horário de verão.
+            Exemplos: "<-04>4" (Manaus), "<-05>5" (Rio Branco).
+
 endmenu

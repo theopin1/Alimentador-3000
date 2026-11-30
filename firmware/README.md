@@ -14,6 +14,24 @@ idf.py menuconfig   # menu "Alimentador 3000"
 |---|---|
 | `URL base da API` | Ex.: `http://192.168.0.10:8000`, sem barra no final |
 | `Token do dispositivo` | Token gerado pela API ao cadastrar o dispositivo |
+| `Fuso horário` | Formato POSIX TZ. Padrão `<-03>3` (Brasília) |
+
+## Agendamentos
+
+A lógica de quando alimentar fica em `components/schedule/` (spec 007), sem dependência de hardware:
+
+- só dispara depois que o relógio sincronizou com o NTP;
+- dispara do horário marcado até 2 minutos depois, nunca antes;
+- cada agendamento dispara no máximo uma vez por dia, mesmo se a placa reiniciar (o estado fica na NVS);
+- aceita até 20 agendamentos e ignora itens malformados.
+
+### Testes
+
+Rodam no computador, sem a placa:
+
+```sh
+docker run --rm -v "$PWD":/src:ro espressif/idf:v5.5.4 bash /src/test/host/run.sh
+```
 
 ### Wi-Fi
 
