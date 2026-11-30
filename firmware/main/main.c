@@ -20,6 +20,7 @@
 #include "rom/ets_sys.h"
 #include "driver/ledc.h"
 #include "cJSON.h"
+#include "sdkconfig.h"
 
 /* Wi-Fi: credenciais recebidas pelo app ESP-Touch (SmartConfig) e salvas na NVS */
 /* Modo de teste: se existir main/wifi_dev.h (veja wifi_dev.h.example),
@@ -45,9 +46,10 @@ static volatile bool g_time_synced = false;
 
 #define DHT_PIN GPIO_NUM_32
 
-#define SCHEDULE_API_URL "http://192.168.18.9:8000/api/v1/ingest/schedules"
-#define API_URL "http://192.168.18.9:8000/api/v1/ingest/telemetry"
-#define TOKEN   "PchoXrvdWCQSbdAw3Hnn6lkQ8H6rtxQWigqWMmR2s77sJsyicfQlMxQlBkCZPGkT"
+/* URL e token vêm do sdkconfig (idf.py menuconfig → "Alimentador 3000"), que não é versionado. */
+#define SCHEDULE_API_URL CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/schedules"
+#define API_URL          CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/telemetry"
+#define TOKEN            CONFIG_ALIMENTADOR_DEVICE_TOKEN
 
 #define RESERVOIR_HEIGHT_CM 30.0f
 
@@ -612,6 +614,10 @@ void app_main(void) {
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
+
+    if (strlen(TOKEN) == 0) {
+        ESP_LOGE(TAG, "Token do dispositivo vazio: configure em idf.py menuconfig -> Alimentador 3000");
+    }
 
     wifi_init_sta();
     xTaskCreate(&telemetry_task, "telemetry_task", 8192, NULL, 5, NULL);

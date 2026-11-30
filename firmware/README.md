@@ -1,0 +1,33 @@
+# Firmware do Alimentador 3000
+
+Firmware ESP32 (ESP-IDF 5.5.4) que lê os sensores (HC-SR04 e DHT11), envia telemetria para a API e aciona o servo nos horários agendados.
+
+## Configuração
+
+A URL da API e o token do dispositivo não ficam no código. Configure-os no `sdkconfig` local, que não é versionado:
+
+```sh
+idf.py menuconfig   # menu "Alimentador 3000"
+```
+
+| Opção | O que é |
+|---|---|
+| `URL base da API` | Ex.: `http://192.168.0.10:8000`, sem barra no final |
+| `Token do dispositivo` | Token gerado pela API ao cadastrar o dispositivo |
+
+### Wi-Fi
+
+- **Uso normal:** na primeira vez, o dispositivo entra em modo de configuração e recebe a rede pelo app ESP-Touch (SmartConfig). Para apagar a rede salva, segure o botão BOOT por 3 s com a placa ligada.
+- **Testes locais:** copie `main/wifi_dev.h.example` para `main/wifi_dev.h` e preencha. Esse arquivo é ignorado pelo git.
+
+## Build
+
+```sh
+idf.py build flash monitor
+```
+
+Sem o ESP-IDF instalado, use Docker:
+
+```sh
+docker run --rm -v "$PWD":/project -w /project espressif/idf:v5.5.4 idf.py build
+```

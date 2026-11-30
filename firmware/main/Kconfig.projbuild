@@ -1,0 +1,19 @@
+menu "Alimentador 3000"
+
+    config ALIMENTADOR_API_BASE_URL
+        string "URL base da API"
+        default "http://alimentador.local:8000"
+        help
+            Endereço da API Laravel, sem barra no final.
+            Exemplo: http://192.168.0.10:8000
+            O firmware acrescenta /api/v1/ingest/... a esta URL.
+
+    config ALIMENTADOR_DEVICE_TOKEN
+        string "Token do dispositivo (X-Device-Token)"
+        default ""
+        help
+            Token gerado pela API ao cadastrar o dispositivo.
+            Fica só no sdkconfig local, que não é versionado.
+            Nunca coloque o token direto no código.
+
+endmenu
