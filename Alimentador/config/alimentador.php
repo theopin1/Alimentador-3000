@@ -15,6 +15,10 @@ return [
     'device_rate_limit_per_minute' => (int) env('ALIMENTADOR_DEVICE_RATE_LIMIT_PER_MINUTE', 120),
     'device_auth_failures_per_minute' => (int) env('ALIMENTADOR_DEVICE_AUTH_FAILURES_PER_MINUTE', 30),
 
+    // Spec 006: autenticação do usuário.
+    'user_token_days' => (int) env('ALIMENTADOR_USER_TOKEN_DAYS', 30),
+    'login_attempts_per_minute' => (int) env('ALIMENTADOR_LOGIN_ATTEMPTS_PER_MINUTE', 5),
+
     // Spec 005: tentativas de pareamento por usuário.
     'pairing_attempts_per_minute' => (int) env('ALIMENTADOR_PAIRING_ATTEMPTS_PER_MINUTE', 10),
 

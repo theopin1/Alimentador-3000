@@ -13,8 +13,18 @@ final class AuthController extends Controller
         private readonly AuthService $authService,
     ) {}
 
+    /** REQ-AUTH-01: e-mail sem espaços e em minúsculas, antes de validar (inclusive o unique). */
+    private function normalizeEmail(Request $request): void
+    {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => AuthService::normalizeEmail($request->input('email'))]);
+        }
+    }
+
     public function register(Request $request): JsonResponse
     {
+        $this->normalizeEmail($request);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
@@ -32,12 +42,14 @@ final class AuthController extends Controller
 
     public function login(Request $request): JsonResponse
     {
+        $this->normalizeEmail($request);
+
         $validated = $request->validate([
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
         ]);
 
-        $result = $this->authService->login($validated);
+        $result = $this->authService->login($validated, (string) $request->ip());
 
         return response()->json([
             'message' => 'Login realizado com sucesso.',
