@@ -1,0 +1,2 @@
+# Scripts de shell rodam em Linux (CI e containers): sempre LF
+*.sh text eol=lf

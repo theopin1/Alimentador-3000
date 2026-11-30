@@ -18,6 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Testes no computador (components/schedule)
+        working-directory: firmware
+        shell: bash
+        run: bash test/host/run.sh
+
       # O sdkconfig não é versionado: o build usa os valores padrão do Kconfig
       # (URL de exemplo e token vazio), suficientes para garantir que compila.
       - name: Build

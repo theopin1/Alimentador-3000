@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **approved** (30/11/2026) |
+| Status | **implemented** na branch `refactor` (aguardando merge na `main` e o teste na placa) |
 | Área (prefixo dos IDs) | FWS (Firmware Schedule) |
 | Subprojeto | Firmware (com um ajuste pequeno na API, ver Q6) |
 | Código envolvido | `firmware/main/main.c`: `sync_time`, `fetch_schedules`, `should_feed_now`, `feeder_task`; `Alimentador/app/Http/Controllers/Api/V1/FeedingScheduleController.php::deviceSchedules` |
@@ -244,8 +244,35 @@ O `main.c` passa a só buscar o JSON, chamar essas funções e mover o servo.
 | Q7 | Se o dispositivo estava desligado no horário, deve alimentar quando ligar (recuperação)? | **Não.** Sem saber se alguém já alimentou o animal, compensar pode causar porção dupla. | aprovada a recomendação |
 | Q8 | Fuso horário: deixar fixo em UTC−3 ou configurável? | **Configurável no Kconfig**, com padrão `<-03>3` (Brasília, sem horário de verão). Fuso por usuário fica para outra spec. | aprovada a recomendação |
 
-## 11. Rastreabilidade (preencher ao implementar)
+## 11. Rastreabilidade
 
 | AC | Teste(s) |
 |---|---|
-| AC-FWS-01 … AC-FWS-16 | — |
+| AC-FWS-01 | `firmware/test/host/test_schedule.c::test_AC_FWS_01_no_fire_when_clock_not_synced`<br>`firmware/test/host/test_schedule.c::test_AC_FWS_01_no_fire_when_year_before_2024` |
+| AC-FWS-02 | `firmware/test/host/test_schedule.c::test_AC_FWS_02_reports_fired_schedule_id`<br>`firmware/test/host/test_schedule.c::test_AC_FWS_02_fires_from_scheduled_time_until_window_end` |
+| AC-FWS-03 | `firmware/test/host/test_schedule.c::test_AC_FWS_03_no_fire_after_window` |
+| AC-FWS-04 | `firmware/test/host/test_schedule.c::test_AC_FWS_04_no_fire_on_other_weekday` |
+| AC-FWS-05 | `firmware/test/host/test_schedule.c::test_AC_FWS_05_never_fires_before_scheduled_time` |
+| AC-FWS-06 | `firmware/test/host/test_schedule.c::test_AC_FWS_06_same_schedule_does_not_fire_twice_in_window` |
+| AC-FWS-07 | `firmware/test/host/test_schedule.c::test_AC_FWS_07_fires_again_next_day` |
+| AC-FWS-08 | `firmware/test/host/test_schedule.c::test_AC_FWS_08_midnight_schedule` |
+| AC-FWS-09 | `firmware/test/host/test_schedule.c::test_AC_FWS_09_adjacent_schedules_each_fire_once`<br>`firmware/test/host/test_schedule.c::test_AC_FWS_09_pending_different_times_fire_separately` |
+| AC-FWS-10 | `firmware/test/host/test_schedule.c::test_AC_FWS_10_same_time_schedules_actuate_once` |
+| AC-FWS-11 | `firmware/test/host/test_schedule.c::test_AC_FWS_11_parses_20_schedules_in_current_api_format` |
+| AC-FWS-12 | `firmware/test/host/test_schedule.c::test_AC_FWS_12_ignores_inactive` |
+| AC-FWS-13 | `firmware/test/host/test_schedule.c::test_AC_FWS_13_skips_malformed_entries_keeps_valid` |
+| AC-FWS-14 | `firmware/test/host/test_schedule.c::test_AC_FWS_14_keeps_previous_list_on_bad_response` |
+| AC-FWS-15 | `firmware/test/host/test_schedule.c::test_AC_FWS_15_empty_list_clears` |
+| AC-FWS-16 | `firmware/test/host/test_schedule.c::test_AC_FWS_16_restored_state_prevents_second_feed`<br>`firmware/test/host/test_schedule.c::test_AC_FWS_16_invalid_blob_gives_fresh_state` |
+| AC-FWS-17 | `Alimentador/tests/Feature/Api/V1/DeviceScheduleIngestTest.php::test_device_receives_only_active_schedules_with_minimal_fields`<br>`Alimentador/tests/Feature/Api/V1/DeviceScheduleIngestTest.php::test_user_route_still_lists_all_schedules` |
+
+Integração no `main.c` (sem teste automático, coberta pelo checklist manual na placa):
+- REQ-FWS-01: `g_time_synced` só vira `true` no callback do SNTP (`on_time_synced`).
+- REQ-FWS-06: `fetch_schedules` só faz o parse de respostas HTTP 200.
+- REQ-FWS-09: fuso em `CONFIG_ALIMENTADOR_TZ`.
+- REQ-FWS-10: `feeder_state_load` na inicialização e `feeder_state_save` a cada disparo.
+
+### Checklist manual na placa (pendente)
+- [ ] Agendar dois horários com 1 minuto de diferença e ver os dois disparos no monitor.
+- [ ] Reiniciar a placa logo depois de um disparo e confirmar que não dispara de novo.
+- [ ] Ligar a placa sem internet e confirmar que nada dispara até o NTP sincronizar.
