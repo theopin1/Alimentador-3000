@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **draft** |
+| Status | **approved** (30/11/2026) |
 | Área (prefixo dos IDs) | FWS (Firmware Schedule) |
 | Subprojeto | Firmware (com um ajuste pequeno na API, ver Q6) |
 | Código envolvido | `firmware/main/main.c`: `sync_time`, `fetch_schedules`, `should_feed_now`, `feeder_task`; `Alimentador/app/Http/Controllers/Api/V1/FeedingScheduleController.php::deviceSchedules` |
@@ -65,7 +65,7 @@ Verificado em `firmware/main/main.c`.
 - **REQ-FWS-07:** O firmware deve aceitar uma resposta com até 20 agendamentos (o limite da API), ativos ou não.
 - **REQ-FWS-08:** O firmware deve ignorar agendamentos inativos e, individualmente, agendamentos malformados, sem descartar os válidos da mesma resposta.
 - **REQ-FWS-09:** O firmware deve interpretar `scheduled_time` e `days_of_week` no fuso horário local do dispositivo, configurável no Kconfig, com padrão `America/Sao_Paulo` (POSIX `<-03>3`).
-- **REQ-FWS-10:** Onde houver persistência em NVS, o firmware deve lembrar os disparos do dia após um reinício (depende de Q3).
+- **REQ-FWS-10:** O firmware deve lembrar os disparos do dia após um reinício, guardando o estado na NVS.
 
 ## 4. Critérios de aceitação
 
@@ -142,7 +142,7 @@ Verificado em `firmware/main/main.c`.
   - **When** chega uma resposta válida com `"schedules": []`
   - **Then** a lista fica vazia (o usuário apagou todos)
 
-**Reinício (só se Q3 = sim)**
+**Reinício**
 - **AC-FWS-16** (REQ-FWS-10)
   - **Given** um agendamento às 08:00 que disparou às 08:00:05 e o estado foi salvo
   - **When** a placa reinicia e a decisão é avaliada às 08:00:40 com o estado restaurado
@@ -212,7 +212,7 @@ O `main.c` passa a só buscar o JSON, chamar essas funções e mover o servo.
 
 ## 8. Estratégia de testes
 
-- **Testes de unidade no computador:** projeto ESP-IDF de teste em `firmware/test/host/` com `idf.py --preview set-target linux` e Unity, rodando no container `espressif/idf:v5.5.4`. Cobrem AC-FWS-01 a AC-FWS-16 sobre o módulo `schedule`.
+- **Testes de unidade no computador:** projeto CMake em `firmware/test/host/`, compilado com gcc e usando o Unity e o cJSON que vêm no ESP-IDF, rodando no container `espressif/idf:v5.5.4` (mais rápido que o target `linux` do IDF e testa o mesmo código). Cobrem AC-FWS-01 a AC-FWS-16 sobre o módulo `schedule`.
 - **Caracterização antes de mudar:** primeiro, a lógica atual é extraída **sem alterar comportamento** para funções puras (com o relógio e a lista como parâmetros) e ganha testes verdes que provam P1, P2, P3 e P4. Só depois cada AC passa por Red → Green → Refactor.
 - **CI:** o workflow `firmware.yml` ganha um passo que roda esses testes.
 - **Teste na placa (manual, checklist):** agendar dois horários com 1 minuto de diferença e confirmar os dois disparos no monitor.
@@ -228,14 +228,14 @@ O `main.c` passa a só buscar o JSON, chamar essas funções e mover o servo.
 
 | # | Pergunta | Recomendação | Decisão |
 |---|---|---|---|
-| Q1 | Qual a janela de disparo depois do horário marcado? | **120 s**: tolera falhas curtas de rede e o tempo de busca, sem alimentar muito atrasado. | pendente |
-| Q2 | A porção (`portion_grams`) deve controlar o tempo de abertura do servo? | **Não nesta spec.** Precisa de calibração física (gramas por segundo); mantém os 3 s e abre uma spec de hardware. | pendente |
-| Q3 | Guardar na flash (NVS) os disparos do dia, para não repetir após reinício (P5)? | **Sim.** Custo baixo (poucos bytes por dia) e evita porção em dobro. | pendente |
-| Q4 | Dois agendamentos no mesmo horário: abrir o servo uma vez ou duas? | **Uma vez.** É mais provavelmente um cadastro duplicado; a API deveria impedir (anotar na spec 003). | pendente |
-| Q5 | Se o usuário editar um agendamento que já disparou hoje para um horário mais tarde, ele dispara de novo hoje? | **Não.** O controle é por `id` e por dia, o que é mais previsível e evita porção dupla. | pendente |
-| Q6 | Reduzir o payload da API para o dispositivo (só ativos e só os campos usados)? | **Sim**, num ajuste pequeno no `deviceSchedules`, coberto por um teste de Feature. Mesmo assim o firmware aguenta o formato atual (AC-FWS-11), para funcionar com uma API antiga. | pendente |
-| Q7 | Se o dispositivo estava desligado no horário, deve alimentar quando ligar (recuperação)? | **Não.** Sem saber se alguém já alimentou o animal, compensar pode causar porção dupla. | pendente |
-| Q8 | Fuso horário: deixar fixo em UTC−3 ou configurável? | **Configurável no Kconfig**, com padrão `<-03>3` (Brasília, sem horário de verão). Fuso por usuário fica para outra spec. | pendente |
+| Q1 | Qual a janela de disparo depois do horário marcado? | **120 s**: tolera falhas curtas de rede e o tempo de busca, sem alimentar muito atrasado. | aprovada a recomendação |
+| Q2 | A porção (`portion_grams`) deve controlar o tempo de abertura do servo? | **Não nesta spec.** Precisa de calibração física (gramas por segundo); mantém os 3 s e abre uma spec de hardware. | aprovada a recomendação |
+| Q3 | Guardar na flash (NVS) os disparos do dia, para não repetir após reinício (P5)? | **Sim.** Custo baixo (poucos bytes por dia) e evita porção em dobro. | aprovada a recomendação |
+| Q4 | Dois agendamentos no mesmo horário: abrir o servo uma vez ou duas? | **Uma vez.** É mais provavelmente um cadastro duplicado; a API deveria impedir (anotar na spec 003). | aprovada a recomendação |
+| Q5 | Se o usuário editar um agendamento que já disparou hoje para um horário mais tarde, ele dispara de novo hoje? | **Não.** O controle é por `id` e por dia, o que é mais previsível e evita porção dupla. | aprovada a recomendação |
+| Q6 | Reduzir o payload da API para o dispositivo (só ativos e só os campos usados)? | **Sim**, num ajuste pequeno no `deviceSchedules`, coberto por um teste de Feature. Mesmo assim o firmware aguenta o formato atual (AC-FWS-11), para funcionar com uma API antiga. | aprovada a recomendação |
+| Q7 | Se o dispositivo estava desligado no horário, deve alimentar quando ligar (recuperação)? | **Não.** Sem saber se alguém já alimentou o animal, compensar pode causar porção dupla. | aprovada a recomendação |
+| Q8 | Fuso horário: deixar fixo em UTC−3 ou configurável? | **Configurável no Kconfig**, com padrão `<-03>3` (Brasília, sem horário de verão). Fuso por usuário fica para outra spec. | aprovada a recomendação |
 
 ## 11. Rastreabilidade (preencher ao implementar)
 
