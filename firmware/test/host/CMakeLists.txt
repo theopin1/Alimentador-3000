@@ -29,3 +29,13 @@ target_compile_options(test_schedule PRIVATE -Wall -Wextra -Werror)
 
 enable_testing()
 add_test(NAME schedule COMMAND test_schedule)
+
+add_library(command STATIC ${COMPONENTS_DIR}/command/command.c)
+target_include_directories(command PUBLIC ${COMPONENTS_DIR}/command/include)
+target_link_libraries(command PUBLIC cjson)
+target_compile_options(command PRIVATE -Wall -Wextra -Werror)
+
+add_executable(test_command test_command.c)
+target_link_libraries(test_command PRIVATE command unity)
+target_compile_options(test_command PRIVATE -Wall -Wextra -Werror)
+add_test(NAME command COMMAND test_command)
