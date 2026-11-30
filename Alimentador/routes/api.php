@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AlertController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DeviceCommandController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\FeedingEventController;
 use App\Http\Controllers\Api\V1\FeedingScheduleController;
@@ -25,6 +26,8 @@ Route::middleware(AuthenticateDevice::class)
     ->group(function () {
         Route::post('/telemetry', [TelemetryController::class, 'ingest']);
         Route::get('/schedules', [FeedingScheduleController::class, 'deviceSchedules']);
+        Route::get('/commands', [DeviceCommandController::class, 'index']);
+        Route::post('/commands/{event}/ack', [DeviceCommandController::class, 'ack'])->whereNumber('event');
     });
 
 Route::middleware('auth:sanctum')

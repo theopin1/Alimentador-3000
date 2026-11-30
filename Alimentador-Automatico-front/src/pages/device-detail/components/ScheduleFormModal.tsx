@@ -65,6 +65,10 @@ export function ScheduleFormModal({
       setError(deviceDetailStrings.scheduleForm.timeRequired);
       return;
     }
+    if (Number(time.split(':')[1]) % 5 !== 0) {
+      setError(deviceDetailStrings.scheduleForm.timeStep);
+      return;
+    }
     if (!Number.isFinite(portionValue) || portionValue <= 0) {
       setError(deviceDetailStrings.scheduleForm.invalidPortion);
       return;
@@ -106,6 +110,7 @@ export function ScheduleFormModal({
         <div className="flex justify-center rounded-xl bg-zinc-100 py-5">
           <input
             type="time"
+            step={300}
             value={time}
             onChange={(event) => setTime(event.target.value)}
             aria-label={deviceDetailStrings.scheduleForm.timeAriaLabel}

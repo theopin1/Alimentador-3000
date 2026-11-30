@@ -18,6 +18,7 @@ export const historyStrings = {
     success: 'Concluída',
     failure: 'Falhou',
     pending: 'Pendente',
+    timeout: 'Não executada (alimentador offline)',
   },
 } as const;
 

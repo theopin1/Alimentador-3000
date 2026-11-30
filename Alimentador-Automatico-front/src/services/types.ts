@@ -53,7 +53,7 @@ export interface FeedingSchedule {
 }
 
 export type FeedingTriggerType = 'manual' | 'scheduled' | 'remote' | string;
-export type FeedingEventStatus = 'pending' | 'success' | 'failure' | string;
+export type FeedingEventStatus = 'pending' | 'success' | 'failure' | 'failed' | 'timeout' | string;
 
 export interface FeedingEvent {
   id: ID;

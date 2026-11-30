@@ -14,6 +14,9 @@ final class FeedingService
     private const DEFAULT_PORTION_GRAMS = 50;
     private const MAX_SCHEDULES_PER_DEVICE = 20;
 
+    /** Comando manual não executado nesse tempo vira 'timeout' (ESP32 offline). */
+    private const COMMAND_TTL_SECONDS = 120;
+
     
 
     public function listSchedules(Device $device): Collection
@@ -92,14 +95,58 @@ final class FeedingService
         $event = $device->feedingEvents()->create([
             'trigger_type'  => 'manual',
             'portion_grams' => $portion,
-            'status'        => 'success',
+            'status'        => 'pending',
             'executed_at'   => now(),
         ]);
 
-        Log::info('Alimentação manual acionada.', [
+        Log::info('Alimentação manual solicitada (aguardando o dispositivo).', [
             'device_id' => $device->id,
             'event_id'  => $event->id,
             'grams'     => $portion,
+        ]);
+
+        return $event;
+    }
+
+    /**
+     * Comandos manuais pendentes para o dispositivo buscar.
+     * Pendentes antigos demais são marcados como 'timeout' para o motor
+     * não disparar várias vezes quando o ESP32 voltar a ficar online.
+     */
+    public function pendingCommands(Device $device): Collection
+    {
+        $device->feedingEvents()
+            ->where('status', 'pending')
+            ->where('created_at', '<', now()->subSeconds(self::COMMAND_TTL_SECONDS))
+            ->update(['status' => 'timeout']);
+
+        return $device->feedingEvents()
+            ->where('status', 'pending')
+            ->orderBy('id')
+            ->get(['id', 'portion_grams', 'created_at']);
+    }
+
+    /** O dispositivo confirma que executou (ou não) um comando manual. */
+    public function acknowledgeCommand(Device $device, int $eventId, bool $success): ?FeedingEvent
+    {
+        $event = $device->feedingEvents()
+            ->whereKey($eventId)
+            ->where('status', 'pending')
+            ->first();
+
+        if (! $event) {
+            return null;
+        }
+
+        $event->update([
+            'status'      => $success ? 'success' : 'failed',
+            'executed_at' => now(),
+        ]);
+
+        Log::info('Comando manual confirmado pelo dispositivo.', [
+            'device_id' => $device->id,
+            'event_id'  => $event->id,
+            'status'    => $event->status,
         ]);
 
         return $event;

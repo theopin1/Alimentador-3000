@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
+#include "freertos/semphr.h"
 #include "esp_system.h"
 #include "esp_wifi.h"
 #include "esp_smartconfig.h"
@@ -12,6 +13,7 @@
 #include "nvs_flash.h"
 #include "esp_netif.h"
 #include "esp_http_client.h"
+#include "esp_crt_bundle.h"
 #include "esp_sntp.h"
 #include "lwip/err.h"
 #include "lwip/sys.h"
@@ -45,8 +47,14 @@ static volatile bool g_time_synced = false;
 
 #define DHT_PIN GPIO_NUM_32
 
-#define SCHEDULE_API_URL "http://192.168.18.9:8000/api/v1/ingest/schedules"
-#define API_URL "http://192.168.18.9:8000/api/v1/ingest/telemetry"
+/* Endereço do back (Laravel). Mude só aqui.
+ * Local:     "http://192.168.18.9:8000/api/v1/ingest"
+ * Hospedado: "https://api.seudominio.com.br/api/v1/ingest"  (HTTPS já suportado) */
+#define API_BASE "http://192.168.18.9:8000/api/v1/ingest"
+#define SCHEDULE_API_URL API_BASE "/schedules"
+#define API_URL API_BASE "/telemetry"
+#define COMMANDS_API_URL API_BASE "/commands"
+#define COMMAND_POLL_MS 5000 /* de quanto em quanto tempo busca o botão de play */
 #define TOKEN "PchoXrvdWCQSbdAw3Hnn6lkQ8H6rtxQWigqWMmR2s77sJsyicfQlMxQlBkCZPGkT"
 
 #define RESERVOIR_HEIGHT_CM 30.0f
@@ -57,7 +65,9 @@ static volatile bool g_time_synced = false;
 #define LED_GPIO GPIO_NUM_25       /* acende enquanto despeja */
 #define FEED_DURATION_MS 3000      /* tempo que o motor fica ligado */
 #define TRIGGER_TOLERANCE_S 30
-#define CHECK_INTERVAL_MS 30000
+#define CHECK_INTERVAL_MS (5 * 60 * 1000)      /* busca os agendamentos a cada 5 min */
+#define TELEMETRY_INTERVAL_MS (5 * 60 * 1000)  /* envia temperatura/umidade/nível a cada 5 min */
+#define SENSOR_RETRY_MS 10000                   /* se o ultrassônico falhar, tenta de novo em 10 s */
 
 typedef struct
 {
@@ -304,6 +314,7 @@ void hcsr04_init(void)
     gpio_config_t echo = {
         .pin_bit_mask = (1ULL << ECHO_PIN),
         .mode = GPIO_MODE_INPUT,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE,  /* pino solto le 0, nao "flutua" */
     };
     gpio_config(&echo);
 }
@@ -443,13 +454,15 @@ static void fetch_schedules(void)
         .method = HTTP_METHOD_GET,
         .timeout_ms = 10000,
         .keep_alive_enable = false,
+        .crt_bundle_attach = esp_crt_bundle_attach, /* HTTPS */
     };
 
     esp_http_client_handle_t client = esp_http_client_init(&config);
     esp_http_client_set_header(client, "X-Device-Token", TOKEN);
     esp_http_client_set_header(client, "Connection", "close");
 
-    char response[1024] = {0};
+    static char response[4096]; /* cabe ~20 agendamentos */
+    memset(response, 0, sizeof(response));
     int response_len = 0;
 
     esp_err_t err = esp_http_client_open(client, 0);
@@ -471,7 +484,7 @@ static void fetch_schedules(void)
     cJSON *root = cJSON_Parse(response);
     if (!root)
     {
-        ESP_LOGE(TAG, "JSON inválido");
+        ESP_LOGE(TAG, "JSON inválido (%d bytes): %.120s", response_len, response);
         return;
     }
 
@@ -596,6 +609,7 @@ static void send_telemetry(float reservoir_cm, float bowl_cm,
         .buffer_size_tx = 1024,
         .disable_auto_redirect = true,
         .keep_alive_enable = false,
+        .crt_bundle_attach = esp_crt_bundle_attach, /* HTTPS */
     };
 
     esp_http_client_handle_t client = esp_http_client_init(&config);
@@ -615,9 +629,116 @@ static void send_telemetry(float reservoir_cm, float bowl_cm,
 
 /* ---------- Feeder Task ---------- */
 
+/* ---------- Alimentação (agendada e manual) ---------- */
+
+static SemaphoreHandle_t g_motor_mutex;
+
+/* Liga o motor por FEED_DURATION_MS. O mutex evita que o agendamento e o
+ * botão de play acionem o motor ao mesmo tempo. */
+static void feed_once(const char *origem)
+{
+    xSemaphoreTake(g_motor_mutex, portMAX_DELAY);
+    ESP_LOGI(TAG, "Alimentando (%s)...", origem);
+    motor_on();
+    vTaskDelay(pdMS_TO_TICKS(FEED_DURATION_MS));
+    motor_off();
+    ESP_LOGI(TAG, "Alimentacao (%s) concluida.", origem);
+    xSemaphoreGive(g_motor_mutex);
+}
+
+/* Avisa o back que o comando manual foi executado */
+static void ack_command(int id, bool ok)
+{
+    char url[128];
+    snprintf(url, sizeof(url), COMMANDS_API_URL "/%d/ack", id);
+    const char *body = ok ? "{\"status\":\"success\"}" : "{\"status\":\"failed\"}";
+
+    esp_http_client_config_t config = {
+        .url = url,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 10000,
+        .keep_alive_enable = false,
+        .crt_bundle_attach = esp_crt_bundle_attach, /* HTTPS */
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_header(client, "Accept", "application/json");
+    esp_http_client_set_header(client, "X-Device-Token", TOKEN);
+    esp_http_client_set_header(client, "Connection", "close");
+    esp_http_client_set_post_field(client, body, strlen(body));
+
+    esp_err_t err = esp_http_client_perform(client);
+    if (err == ESP_OK)
+        ESP_LOGI(TAG, "Comando %d confirmado (HTTP %d)", id, esp_http_client_get_status_code(client));
+    else
+        ESP_LOGE(TAG, "Falha ao confirmar comando %d: %s", id, esp_err_to_name(err));
+    esp_http_client_cleanup(client);
+}
+
+/* Busca comandos pendentes (botão de play do app) e executa */
+static void poll_commands(void)
+{
+    esp_http_client_config_t config = {
+        .url = COMMANDS_API_URL,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 5000,
+        .keep_alive_enable = false,
+        .crt_bundle_attach = esp_crt_bundle_attach, /* HTTPS */
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    esp_http_client_set_header(client, "Accept", "application/json");
+    esp_http_client_set_header(client, "X-Device-Token", TOKEN);
+    esp_http_client_set_header(client, "Connection", "close");
+
+    char response[512] = {0};
+    int len = 0;
+    if (esp_http_client_open(client, 0) == ESP_OK)
+    {
+        esp_http_client_fetch_headers(client);
+        len = esp_http_client_read_response(client, response, sizeof(response) - 1);
+    }
+    esp_http_client_close(client);
+    esp_http_client_cleanup(client);
+    if (len <= 0)
+        return; /* servidor fora do ar: tenta de novo no próximo ciclo */
+
+    cJSON *root = cJSON_Parse(response);
+    if (!root)
+        return;
+
+    int ids[5];
+    int count = 0;
+    cJSON *cmds = cJSON_GetObjectItem(root, "commands");
+    cJSON *item;
+    cJSON_ArrayForEach(item, cmds)
+    {
+        cJSON *id = cJSON_GetObjectItem(item, "id");
+        if (cJSON_IsNumber(id) && count < 5)
+            ids[count++] = id->valueint;
+    }
+    cJSON_Delete(root);
+
+    for (int i = 0; i < count; i++)
+    {
+        ESP_LOGI(TAG, "Comando manual recebido (id %d)", ids[i]);
+        feed_once("manual");
+        ack_command(ids[i], true);
+    }
+}
+
+void command_task(void *pvParameter)
+{
+    xEventGroupWaitBits(wifi_event_group, CONNECTED_BIT, false, true, portMAX_DELAY);
+    ESP_LOGI(TAG, "Aguardando comandos do app (a cada %d ms).", COMMAND_POLL_MS);
+    while (1)
+    {
+        poll_commands();
+        vTaskDelay(pdMS_TO_TICKS(COMMAND_POLL_MS));
+    }
+}
+
 void feeder_task(void *pvParameter)
 {
-    motor_init();
 
     // Espera Wi-Fi antes de buscar schedules
     xEventGroupWaitBits(wifi_event_group, CONNECTED_BIT, false, true, portMAX_DELAY);
@@ -650,10 +771,8 @@ void feeder_task(void *pvParameter)
             {
                 if (!feeding_done)
                 {
-                    ESP_LOGI(TAG, "Horário bateu! Alimentando...");
-                    motor_on();
-                    vTaskDelay(pdMS_TO_TICKS(FEED_DURATION_MS));
-                    motor_off();
+                    ESP_LOGI(TAG, "Horário bateu!");
+                    feed_once("agendamento");
                     feeding_done = true;
                 }
             }
@@ -682,8 +801,8 @@ void telemetry_task(void *pvParameter)
         float dist_raw = hcsr04_read_cm();
         if (dist_raw < 0 || dist_raw > RESERVOIR_HEIGHT_CM)
         {
-            ESP_LOGW(TAG, "HC-SR04: leitura fora do range (%.1f cm) — pulando", dist_raw);
-            vTaskDelay(pdMS_TO_TICKS(3000));
+            ESP_LOGW(TAG, "HC-SR04: leitura fora do range (%.1f cm) — tentando de novo em 10 s", dist_raw);
+            vTaskDelay(pdMS_TO_TICKS(SENSOR_RETRY_MS));
             continue;
         }
         ESP_LOGI(TAG, "HC-SR04: distância bruta = %.1f cm", dist_raw);
@@ -712,7 +831,7 @@ void telemetry_task(void *pvParameter)
             dht_status == ESP_OK ? temperature : 0,
             dht_status == ESP_OK ? humidity : 0);
 
-        vTaskDelay(pdMS_TO_TICKS(3000));
+        vTaskDelay(pdMS_TO_TICKS(TELEMETRY_INTERVAL_MS));
     }
 }
 
@@ -728,7 +847,11 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(ret);
 
+    motor_init();
+    g_motor_mutex = xSemaphoreCreateMutex();
+
     wifi_init_sta();
     xTaskCreate(&telemetry_task, "telemetry_task", 8192, NULL, 5, NULL);
     xTaskCreate(&feeder_task, "feeder_task", 8192, NULL, 5, NULL);
+    xTaskCreate(&command_task, "command_task", 6144, NULL, 5, NULL);
 }
