@@ -16,7 +16,8 @@ class StoreFeedingScheduleRequest extends FormRequest
         return [
             'scheduled_time' => ['required', 'date_format:H:i'],
             'portion_grams' => ['required', 'integer', 'min:10', 'max:500'],
-            'days_of_week' => ['nullable', 'array', 'min:1', 'max:7'],
+            // Spec 003 (REQ-SCH-04): vazio ou ausente significa todos os dias.
+            'days_of_week' => ['nullable', 'array', 'max:7'],
             'days_of_week.*' => ['integer', 'min:1', 'max:7'],
             'is_active' => ['nullable', 'boolean'],
         ];

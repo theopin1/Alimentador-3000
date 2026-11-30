@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 final class FeedingService
 {
@@ -45,14 +46,28 @@ final class FeedingService
             ->get(['id', 'scheduled_time', 'portion_grams', 'days_of_week', 'is_active']);
     }
 
+    /**
+     * @throws ValidationException no limite de agendamentos ou com horário repetido (spec 003)
+     */
     public function createSchedule(Device $device, array $data): FeedingSchedule
     {
-        $schedule = $device->feedingSchedules()->create([
-            'scheduled_time' => $data['scheduled_time'],
-            'portion_grams' => $data['portion_grams'],
-            'days_of_week' => $data['days_of_week'] ?? [1, 2, 3, 4, 5, 6, 7],
-            'is_active' => $data['is_active'] ?? true,
-        ]);
+        $schedule = DB::transaction(function () use ($device, $data) {
+            $this->lockDevice($device);
+
+            if ($device->feedingSchedules()->count() >= self::MAX_SCHEDULES_PER_DEVICE) {
+                throw ValidationException::withMessages([
+                    'scheduled_time' => 'Limite de '.self::MAX_SCHEDULES_PER_DEVICE.' agendamentos por alimentador.',
+                ]);
+            }
+            $this->ensureTimeIsFree($device, $data['scheduled_time']);
+
+            return $device->feedingSchedules()->create([
+                'scheduled_time' => $data['scheduled_time'],
+                'portion_grams' => $data['portion_grams'],
+                'days_of_week' => $data['days_of_week'] ?? null,
+                'is_active' => $data['is_active'] ?? true,
+            ]);
+        });
 
         Log::info('Agendamento de alimentação criado.', [
             'device_id' => $device->id,
@@ -63,9 +78,20 @@ final class FeedingService
         return $schedule;
     }
 
+    /**
+     * @throws ValidationException com horário igual ao de outro agendamento (spec 003)
+     */
     public function updateSchedule(FeedingSchedule $schedule, array $data): FeedingSchedule
     {
-        $schedule->update($data);
+        // REQ-SCH-04: dias ausentes, nulos ou vazios significam todos os dias, também na edição.
+        $data['days_of_week'] = $data['days_of_week'] ?? null;
+
+        DB::transaction(function () use ($schedule, $data) {
+            $this->lockDevice($schedule->device);
+            $this->ensureTimeIsFree($schedule->device, $data['scheduled_time'], except: $schedule);
+
+            $schedule->update($data);
+        });
 
         Log::info('Agendamento atualizado.', [
             'schedule_id' => $schedule->id,
@@ -73,6 +99,27 @@ final class FeedingService
         ]);
 
         return $schedule->fresh();
+    }
+
+    /** Serializa criações e edições do mesmo dispositivo (dois pedidos ao mesmo tempo). */
+    private function lockDevice(Device $device): void
+    {
+        Device::whereKey($device->id)->lockForUpdate()->first();
+    }
+
+    /** REQ-SCH-02: um horário por dispositivo, contando também os inativos (Q1). */
+    private function ensureTimeIsFree(Device $device, string $time, ?FeedingSchedule $except = null): void
+    {
+        $taken = $device->feedingSchedules()
+            ->where('scheduled_time', substr($time, 0, 5).':00')
+            ->when($except, fn ($query) => $query->whereKeyNot($except->id))
+            ->exists();
+
+        if ($taken) {
+            throw ValidationException::withMessages([
+                'scheduled_time' => 'Já existe um agendamento neste horário.',
+            ]);
+        }
     }
 
     public function deleteSchedule(FeedingSchedule $schedule): void
