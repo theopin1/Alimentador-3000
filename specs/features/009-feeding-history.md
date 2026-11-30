@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **draft** |
+| Status | **approved** (30/11/2026) |
 | Área (prefixo dos IDs) | HIST |
 | Subprojeto | API, Firmware e Front |
 | Código envolvido | `Alimentador/app/Services/FeedingService.php::getEventHistory`, `FeedingEventController::index`, `routes/api.php`; `firmware/main/main.c::feeder_task`, `firmware/components/schedule`; front `hooks/useDeviceDetail.ts`, `services/feeding.service.ts`, `pages/history/components/historyUtils.ts` |
@@ -180,12 +180,12 @@ size_t feed_report_json(const feed_report_t *r, char *buf, size_t cap);     /* e
 
 | # | Pergunta | Recomendação | Decisão |
 |---|---|---|---|
-| Q1 | Guardar na flash (NVS) os registros ainda não enviados? | **Não, só RAM, com 8 posições.** Perder o registro num reinício sem rede é raro e não afeta a alimentação, só o histórico; gravar na flash a cada refeição aumenta o desgaste e o código. | pendente |
-| Q2 | Agendamento que não é do dispositivo: gravar sem agendamento ou recusar? | **Gravar sem agendamento.** O animal comeu; perder o registro é pior que perder o vínculo com o agendamento. | pendente |
-| Q3 | Que janela de `executed_at` a API aceita? | **De 7 dias atrás até 5 min no futuro.** Cobre a fila offline e pequenas diferenças de relógio, e recusa lixo. | pendente |
-| Q4 | O firmware deve informar `failed` em algum caso? | **Não por enquanto:** sem sensor, sempre `success`. Um sensor de queda de ração fica para uma spec de hardware. | pendente |
-| Q5 | "Última alimentação" deve considerar só as concluídas? | **Sim** (`status=success`). Um pedido pendente ou expirado não é uma refeição. | pendente |
-| Q6 | Mostrar o horário do agendamento no histórico ("Agendada · 08:00")? | **Sim.** A API já manda o agendamento junto; é uma mudança pequena que ajuda a conferir se o alimentador obedece à agenda. | pendente |
+| Q1 | Guardar na flash (NVS) os registros ainda não enviados? | **Não, só RAM, com 8 posições.** Perder o registro num reinício sem rede é raro e não afeta a alimentação, só o histórico; gravar na flash a cada refeição aumenta o desgaste e o código. | aprovada a recomendação |
+| Q2 | Agendamento que não é do dispositivo: gravar sem agendamento ou recusar? | **Gravar sem agendamento.** O animal comeu; perder o registro é pior que perder o vínculo com o agendamento. | aprovada a recomendação |
+| Q3 | Que janela de `executed_at` a API aceita? | **De 7 dias atrás até 5 min no futuro.** Cobre a fila offline e pequenas diferenças de relógio, e recusa lixo. | aprovada a recomendação |
+| Q4 | O firmware deve informar `failed` em algum caso? | **Não por enquanto:** sem sensor, sempre `success`. Um sensor de queda de ração fica para uma spec de hardware. | aprovada a recomendação |
+| Q5 | "Última alimentação" deve considerar só as concluídas? | **Sim** (`status=success`). Um pedido pendente ou expirado não é uma refeição. | aprovada a recomendação |
+| Q6 | Mostrar o horário do agendamento no histórico ("Agendada · 08:00")? | **Sim.** A API já manda o agendamento junto; é uma mudança pequena que ajuda a conferir se o alimentador obedece à agenda. | aprovada a recomendação |
 
 ## 11. Rastreabilidade (preencher ao implementar)
 
