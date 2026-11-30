@@ -324,6 +324,22 @@ static void test_AC_FWS_16_invalid_blob_gives_fresh_state(void)
     TEST_ASSERT_EQUAL_UINT8(0, out.fired_count);
 }
 
+/* ---------- AC-HIST-12 (spec 009): porção do agendamento ---------- */
+
+/* AC-HIST-12 */
+static void test_AC_HIST_12_parses_portion_with_default(void)
+{
+    const char *json = "{\"schedules\":["
+        "{\"id\":1,\"scheduled_time\":\"08:00\",\"portion_grams\":40,\"days_of_week\":[1],\"is_active\":true},"
+        "{\"id\":2,\"scheduled_time\":\"12:00\",\"days_of_week\":[1],\"is_active\":true}]}";
+    schedule_list_t list = {0};
+    TEST_ASSERT_TRUE(schedule_parse_json(json, strlen(json), &list));
+    TEST_ASSERT_EQUAL_size_t(2, list.count);
+    TEST_ASSERT_EQUAL_UINT16(40, list.items[0].portion_grams);
+    TEST_ASSERT_EQUAL_UINT16(SCHEDULE_DEFAULT_PORTION_GRAMS, list.items[1].portion_grams);
+    TEST_ASSERT_EQUAL_UINT16(50, SCHEDULE_DEFAULT_PORTION_GRAMS);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -347,5 +363,6 @@ int main(void)
     RUN_TEST(test_AC_FWS_15_empty_list_clears);
     RUN_TEST(test_AC_FWS_16_restored_state_prevents_second_feed);
     RUN_TEST(test_AC_FWS_16_invalid_blob_gives_fresh_state);
+    RUN_TEST(test_AC_HIST_12_parses_portion_with_default);
     return UNITY_END();
 }

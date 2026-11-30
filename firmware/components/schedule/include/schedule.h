@@ -17,6 +17,7 @@ extern "C" {
 /* Buffer da resposta HTTP, com o '\0'. 20 agendamentos no formato completo
  * da API ocupam ~4,1 KB; a folga cobre ids e datas maiores. */
 #define SCHEDULE_RESPONSE_MAX   6144
+#define SCHEDULE_DEFAULT_PORTION_GRAMS 50   /* igual ao padrão da API */
 #define SCHEDULE_FIRE_WINDOW_S  120    /* Q1: dispara até 2 min depois do horário */
 #define SCHEDULE_MIN_VALID_YEAR 2024   /* antes disso o relógio não foi sincronizado */
 
@@ -25,6 +26,7 @@ typedef struct {
     uint8_t hour;
     uint8_t minute;
     uint8_t days_mask;   /* bit 0 = segunda ... bit 6 = domingo */
+    uint16_t portion_grams;
 } schedule_t;
 
 typedef struct {

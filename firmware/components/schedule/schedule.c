@@ -69,6 +69,12 @@ static bool parse_item(const cJSON *item, schedule_t *out)
         !parse_days(cJSON_GetObjectItem(item, "days_of_week"), &s.days_mask)) {
         return false;
     }
+    /* REQ-HIST-01: a porção vai no registro da refeição; padrão da API se faltar. */
+    const cJSON *portion = cJSON_GetObjectItem(item, "portion_grams");
+    s.portion_grams = (cJSON_IsNumber(portion) && portion->valueint > 0 && portion->valueint <= UINT16_MAX)
+                          ? (uint16_t)portion->valueint
+                          : SCHEDULE_DEFAULT_PORTION_GRAMS;
+
     *out = s;
     return true;
 }
