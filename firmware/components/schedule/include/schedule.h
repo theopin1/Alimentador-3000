@@ -36,7 +36,10 @@ typedef struct {
 
 /* Lembra o que já disparou no dia local atual. Estrutura simples (sem ponteiros),
  * para poder ser gravada e restaurada da NVS como um bloco de bytes. */
+#define FEEDER_STATE_VERSION 1   /* mude se o formato de feeder_state_t mudar */
+
 typedef struct {
+    uint8_t version;
     int32_t day_key;                       /* ano * 1000 + dia do ano; 0 = nenhum */
     uint8_t fired_count;
     int32_t fired_ids[FEEDER_FIRED_MAX];
@@ -50,6 +53,10 @@ bool schedule_parse_json(const char *json, size_t len, schedule_list_t *out);
  * Em caso de disparo, *fired_id recebe o id do agendamento (pode ser NULL). */
 bool feeder_should_fire(const schedule_list_t *list, const struct tm *now_local,
                         bool clock_valid, feeder_state_t *state, int32_t *fired_id);
+
+/* Restaura o estado gravado na NVS (REQ-FWS-10). Se o bloco for de outro
+ * tamanho, de outra versão ou estiver corrompido, zera *out e retorna false. */
+bool feeder_state_restore(const void *blob, size_t len, feeder_state_t *out);
 
 #ifdef __cplusplus
 }

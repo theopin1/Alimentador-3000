@@ -68,9 +68,10 @@ static int count_fires(const schedule_list_t *list, int api_day, int from_s, int
 void setUp(void) {}
 void tearDown(void) {}
 
-/* ---------- caracterização do comportamento atual (antes das correções) ---------- */
+/* ---------- AC-FWS-02: disparo informa o agendamento ---------- */
 
-static void test_char_fires_on_scheduled_minute(void)
+/* AC-FWS-02 */
+static void test_AC_FWS_02_reports_fired_schedule_id(void)
 {
     schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS) }, .count = 1 };
     feeder_state_t st = {0};
@@ -279,17 +280,56 @@ static void test_AC_FWS_15_empty_list_clears(void)
     TEST_ASSERT_EQUAL_size_t(0, list.count);
 }
 
+/* ---------- AC-FWS-16: reinício ---------- */
+
+/* AC-FWS-16 */
+static void test_AC_FWS_16_restored_state_prevents_second_feed(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS) }, .count = 1 };
+    feeder_state_t before = {0};
+    struct tm t0 = at(MON, 8, 0, 5), t1 = at(MON, 8, 0, 40);
+    TEST_ASSERT_TRUE(feeder_should_fire(&list, &t0, true, &before, NULL));
+
+    unsigned char nvs[sizeof before];          /* simula gravar na flash e reiniciar */
+    memcpy(nvs, &before, sizeof nvs);
+
+    feeder_state_t after;
+    TEST_ASSERT_TRUE(feeder_state_restore(nvs, sizeof nvs, &after));
+    TEST_ASSERT_FALSE(feeder_should_fire(&list, &t1, true, &after, NULL));
+}
+
+/* AC-FWS-16: bloco inválido não pode bloquear nem causar disparo errado. */
+static void test_AC_FWS_16_invalid_blob_gives_fresh_state(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS) }, .count = 1 };
+    feeder_state_t fired = {0};
+    struct tm t0 = at(MON, 8, 0, 5);
+    TEST_ASSERT_TRUE(feeder_should_fire(&list, &t0, true, &fired, NULL));
+
+    feeder_state_t out;
+    /* tamanho diferente (versão antiga do firmware) */
+    TEST_ASSERT_FALSE(feeder_state_restore(&fired, sizeof fired - 4, &out));
+    TEST_ASSERT_EQUAL_UINT8(0, out.fired_count);
+
+    /* contagem impossível (corrompido) */
+    feeder_state_t corrupt = fired;
+    corrupt.fired_count = 255;
+    TEST_ASSERT_FALSE(feeder_state_restore(&corrupt, sizeof corrupt, &out));
+    TEST_ASSERT_EQUAL_UINT8(0, out.fired_count);
+
+    /* versão diferente */
+    feeder_state_t other = fired;
+    other.version = (uint8_t)(FEEDER_STATE_VERSION + 1);
+    TEST_ASSERT_FALSE(feeder_state_restore(&other, sizeof other, &out));
+    TEST_ASSERT_EQUAL_UINT8(0, out.fired_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_char_fires_on_scheduled_minute);
-    RUN_TEST(test_AC_FWS_11_parses_20_schedules_in_current_api_format);
-    RUN_TEST(test_AC_FWS_12_ignores_inactive);
-    RUN_TEST(test_AC_FWS_13_skips_malformed_entries_keeps_valid);
-    RUN_TEST(test_AC_FWS_14_keeps_previous_list_on_bad_response);
-    RUN_TEST(test_AC_FWS_15_empty_list_clears);
     RUN_TEST(test_AC_FWS_01_no_fire_when_clock_not_synced);
     RUN_TEST(test_AC_FWS_01_no_fire_when_year_before_2024);
+    RUN_TEST(test_AC_FWS_02_reports_fired_schedule_id);
     RUN_TEST(test_AC_FWS_02_fires_from_scheduled_time_until_window_end);
     RUN_TEST(test_AC_FWS_03_no_fire_after_window);
     RUN_TEST(test_AC_FWS_04_no_fire_on_other_weekday);
@@ -300,5 +340,12 @@ int main(void)
     RUN_TEST(test_AC_FWS_09_adjacent_schedules_each_fire_once);
     RUN_TEST(test_AC_FWS_09_pending_different_times_fire_separately);
     RUN_TEST(test_AC_FWS_10_same_time_schedules_actuate_once);
+    RUN_TEST(test_AC_FWS_11_parses_20_schedules_in_current_api_format);
+    RUN_TEST(test_AC_FWS_12_ignores_inactive);
+    RUN_TEST(test_AC_FWS_13_skips_malformed_entries_keeps_valid);
+    RUN_TEST(test_AC_FWS_14_keeps_previous_list_on_bad_response);
+    RUN_TEST(test_AC_FWS_15_empty_list_clears);
+    RUN_TEST(test_AC_FWS_16_restored_state_prevents_second_feed);
+    RUN_TEST(test_AC_FWS_16_invalid_blob_gives_fresh_state);
     return UNITY_END();
 }

@@ -139,9 +139,10 @@ bool feeder_should_fire(const schedule_list_t *list, const struct tm *now_local,
 
     /* REQ-FWS-03: o controle de "já disparou" vale só para o dia local atual. */
     int32_t day_key = (int32_t)(now_local->tm_year + 1900) * 1000 + now_local->tm_yday;
-    if (state->day_key != day_key) {
+    if (state->version != FEEDER_STATE_VERSION || state->day_key != day_key) {
+        memset(state, 0, sizeof *state);
+        state->version = FEEDER_STATE_VERSION;
         state->day_key = day_key;
-        state->fired_count = 0;
     }
 
     int api_day = api_day_from_tm(now_local);
@@ -169,5 +170,21 @@ bool feeder_should_fire(const schedule_list_t *list, const struct tm *now_local,
     if (fired_id) {
         *fired_id = match->id;
     }
+    return true;
+}
+
+bool feeder_state_restore(const void *blob, size_t len, feeder_state_t *out)
+{
+    memset(out, 0, sizeof *out);
+    if (!blob || len != sizeof *out) {
+        return false;
+    }
+
+    feeder_state_t candidate;
+    memcpy(&candidate, blob, sizeof candidate);
+    if (candidate.version != FEEDER_STATE_VERSION || candidate.fired_count > FEEDER_FIRED_MAX) {
+        return false;
+    }
+    *out = candidate;
     return true;
 }
