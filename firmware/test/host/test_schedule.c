@@ -102,14 +102,25 @@ static void test_char_P1_five_schedules_overflow_buffer(void)
     TEST_ASSERT_FALSE(schedule_parse_json(payload, SCHEDULE_RESPONSE_MAX - 1, &list));
 }
 
-/* P2: relógio inválido (1970) não impede o disparo. */
-static void test_char_P2_fires_with_invalid_clock(void)
+/* ---------- AC-FWS-01: relógio ---------- */
+
+/* AC-FWS-01 */
+static void test_AC_FWS_01_no_fire_when_clock_not_synced(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS) }, .count = 1 };
+    feeder_state_t st = {0};
+    struct tm now = at(MON, 8, 0, 0);
+    TEST_ASSERT_FALSE(feeder_should_fire(&list, &now, false, &st, NULL));
+}
+
+/* AC-FWS-01 */
+static void test_AC_FWS_01_no_fire_when_year_before_2024(void)
 {
     schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS) }, .count = 1 };
     feeder_state_t st = {0};
     struct tm now = at(THU, 8, 0, 0);
-    now.tm_year = 70;
-    TEST_ASSERT_TRUE(feeder_should_fire(&list, &now, false, &st, NULL));
+    now.tm_year = 70;   /* 1970: relógio nunca sincronizado */
+    TEST_ASSERT_FALSE(feeder_should_fire(&list, &now, true, &st, NULL));
 }
 
 /* P3: 08:00 e 08:01 se anulam; só um disparo. */
@@ -135,7 +146,8 @@ int main(void)
     RUN_TEST(test_char_fires_on_scheduled_minute);
     RUN_TEST(test_char_parse_loads_only_active);
     RUN_TEST(test_char_P1_five_schedules_overflow_buffer);
-    RUN_TEST(test_char_P2_fires_with_invalid_clock);
+    RUN_TEST(test_AC_FWS_01_no_fire_when_clock_not_synced);
+    RUN_TEST(test_AC_FWS_01_no_fire_when_year_before_2024);
     RUN_TEST(test_char_P3_adjacent_schedules_fire_once);
     RUN_TEST(test_char_P4_fires_30s_early);
     return UNITY_END();

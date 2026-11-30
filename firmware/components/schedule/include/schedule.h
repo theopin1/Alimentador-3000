@@ -16,6 +16,7 @@ extern "C" {
 #define SCHEDULE_MAX            10
 #define SCHEDULE_RESPONSE_MAX   1024   /* tamanho do buffer da resposta HTTP, com o '\0' */
 #define SCHEDULE_TOLERANCE_S    30
+#define SCHEDULE_MIN_VALID_YEAR 2024   /* antes disso o relógio não foi sincronizado */
 
 typedef struct {
     int32_t id;

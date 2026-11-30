@@ -66,7 +66,10 @@ bool schedule_parse_json(const char *json, size_t len, schedule_list_t *out)
 bool feeder_should_fire(const schedule_list_t *list, const struct tm *now_local,
                         bool clock_valid, feeder_state_t *state, int32_t *fired_id)
 {
-    (void)clock_valid;  /* comportamento atual: o relógio não é checado */
+    /* REQ-FWS-01: nunca decide com relógio não sincronizado. */
+    if (!clock_valid || now_local->tm_year + 1900 < SCHEDULE_MIN_VALID_YEAR) {
+        return false;
+    }
 
     int api_day = api_day_from_tm(now_local);
     int now_s = now_local->tm_hour * 3600 + now_local->tm_min * 60 + now_local->tm_sec;
