@@ -16,8 +16,6 @@ final class DeviceController extends Controller
         private readonly DeviceService $deviceService,
     ) {}
 
-    
-
     public function index(Request $request): JsonResponse
     {
         $devices = $this->deviceService->listForUser($request->user());
@@ -26,8 +24,6 @@ final class DeviceController extends Controller
             'devices' => $devices,
         ]);
     }
-
-    
 
     public function pair(PairDeviceRequest $request): JsonResponse
     {
@@ -39,11 +35,9 @@ final class DeviceController extends Controller
 
         return response()->json([
             'message' => 'Alimentador vinculado com sucesso!',
-            'device'  => $device,
+            'device' => $device,
         ]);
     }
-
-    
 
     public function show(Device $device): JsonResponse
     {
@@ -56,14 +50,12 @@ final class DeviceController extends Controller
         ]);
     }
 
-    
-
     public function update(Request $request, Device $device): JsonResponse
     {
         Gate::authorize('update', $device);
 
         $validated = $request->validate([
-            'name'         => ['nullable', 'string', 'max:100'],
+            'name' => ['nullable', 'string', 'max:100'],
             'location_lat' => ['nullable', 'numeric', 'min:-90', 'max:90'],
             'location_lng' => ['nullable', 'numeric', 'min:-180', 'max:180'],
         ]);
@@ -72,11 +64,9 @@ final class DeviceController extends Controller
 
         return response()->json([
             'message' => 'Alimentador atualizado.',
-            'device'  => $device,
+            'device' => $device,
         ]);
     }
-
-    
 
     public function destroy(Device $device): JsonResponse
     {

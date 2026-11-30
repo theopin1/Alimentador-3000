@@ -15,14 +15,14 @@ class DeviceSeeder extends Seeder
         // Cria um dispositivo de fábrica pronto para ser pareado pelo usuário
         Device::create([
             'serial_code' => 'FEEDER-ABC-12345',
-            'api_token'   => hash('sha256', 'plain-text-token-for-esp32-12345'),
-            'status'      => 'offline',
+            'api_token' => hash('sha256', 'plain-text-token-for-esp32-12345'),
+            'status' => 'offline',
         ]);
-        
+
         Device::create([
             'serial_code' => 'FEEDER-XYZ-98765',
-            'api_token'   => hash('sha256', 'plain-text-token-for-esp32-98765'),
-            'status'      => 'offline',
+            'api_token' => hash('sha256', 'plain-text-token-for-esp32-98765'),
+            'status' => 'offline',
         ]);
     }
 }

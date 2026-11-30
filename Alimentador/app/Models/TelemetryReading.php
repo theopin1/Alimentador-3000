@@ -2,11 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-use Illuminate\Database\Eloquent\Casts\Attribute;
 class TelemetryReading extends Model
 {
     use HasFactory;
@@ -39,27 +39,27 @@ class TelemetryReading extends Model
 
     protected function reservoirLevelPercentage(): Attribute
     {
-return Attribute::make(
-        get: function () {
-            if ($this->reservoir_level_cm === null) {
-                return null;
-            }
+        return Attribute::make(
+            get: function () {
+                if ($this->reservoir_level_cm === null) {
+                    return null;
+                }
 
-            $maxHeightCm = 14.0;
-            $currentHeight = (float) $this->reservoir_level_cm;
+                $maxHeightCm = 14.0;
+                $currentHeight = (float) $this->reservoir_level_cm;
 
-            if ($currentHeight >= $maxHeightCm) {
-                return 100.0;
-            }
-            if ($currentHeight <= 0) {
-                return 0.0;
-            }
+                if ($currentHeight >= $maxHeightCm) {
+                    return 100.0;
+                }
+                if ($currentHeight <= 0) {
+                    return 0.0;
+                }
 
-            $percentage = ($currentHeight / $maxHeightCm) * 100;
-            
-            return round($percentage, 2);
-        }
-    );
+                $percentage = ($currentHeight / $maxHeightCm) * 100;
+
+                return round($percentage, 2);
+            }
+        );
     }
 
     public function device(): BelongsTo

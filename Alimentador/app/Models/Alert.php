@@ -32,14 +32,10 @@ class Alert extends Model
         return $this->belongsTo(Device::class);
     }
 
-    
-
     public function scopeUnread($query)
     {
         return $query->where('is_read', false);
     }
-
-    
 
     public function scopeUnresolved($query)
     {

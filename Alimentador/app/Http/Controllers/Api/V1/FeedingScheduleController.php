@@ -17,8 +17,6 @@ final class FeedingScheduleController extends Controller
         private readonly FeedingService $feedingService,
     ) {}
 
-    
-
     public function deviceSchedules(Request $request): JsonResponse
     {
         $device = $request->get('authenticated_device');
@@ -41,8 +39,6 @@ final class FeedingScheduleController extends Controller
         ]);
     }
 
-    
-
     public function store(StoreFeedingScheduleRequest $request, Device $device): JsonResponse
     {
         Gate::authorize('manageSchedules', $device);
@@ -50,12 +46,10 @@ final class FeedingScheduleController extends Controller
         $schedule = $this->feedingService->createSchedule($device, $request->validated());
 
         return response()->json([
-            'message'  => 'Agendamento criado.',
+            'message' => 'Agendamento criado.',
             'schedule' => $schedule,
         ], 201);
     }
-
-    
 
     public function update(StoreFeedingScheduleRequest $request, FeedingSchedule $schedule): JsonResponse
     {
@@ -64,12 +58,10 @@ final class FeedingScheduleController extends Controller
         $schedule = $this->feedingService->updateSchedule($schedule, $request->validated());
 
         return response()->json([
-            'message'  => 'Agendamento atualizado.',
+            'message' => 'Agendamento atualizado.',
             'schedule' => $schedule,
         ]);
     }
-
-    
 
     public function destroy(FeedingSchedule $schedule): JsonResponse
     {

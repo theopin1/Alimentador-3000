@@ -13,13 +13,11 @@ final class AuthController extends Controller
         private readonly AuthService $authService,
     ) {}
 
-    
-
     public function register(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'name'     => ['required', 'string', 'max:255'],
-            'email'    => ['required', 'string', 'email', 'max:255', 'unique:users'],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
@@ -27,17 +25,15 @@ final class AuthController extends Controller
 
         return response()->json([
             'message' => 'Conta criada com sucesso.',
-            'user'    => $result['user'],
-            'token'   => $result['token'],
+            'user' => $result['user'],
+            'token' => $result['token'],
         ], 201);
     }
-
-    
 
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'email'    => ['required', 'string', 'email'],
+            'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
         ]);
 
@@ -45,12 +41,10 @@ final class AuthController extends Controller
 
         return response()->json([
             'message' => 'Login realizado com sucesso.',
-            'user'    => $result['user'],
-            'token'   => $result['token'],
+            'user' => $result['user'],
+            'token' => $result['token'],
         ]);
     }
-
-    
 
     public function logout(Request $request): JsonResponse
     {
@@ -60,8 +54,6 @@ final class AuthController extends Controller
             'message' => 'Logout realizado com sucesso.',
         ]);
     }
-
-    
 
     public function user(Request $request): JsonResponse
     {

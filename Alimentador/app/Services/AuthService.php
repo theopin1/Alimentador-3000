@@ -6,17 +6,14 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use Laravel\Sanctum\NewAccessToken;
 
 final class AuthService
 {
-    
-
     public function register(array $data): array
     {
         $user = User::create([
-            'name'     => $data['name'],
-            'email'    => $data['email'],
+            'name' => $data['name'],
+            'email' => $data['email'],
             'password' => Hash::make($data['password']),
         ]);
 
@@ -24,16 +21,14 @@ final class AuthService
 
         Log::info('Novo usuário registrado.', [
             'user_id' => $user->id,
-            'email'   => $user->email,
+            'email' => $user->email,
         ]);
 
         return [
-            'user'  => $user,
+            'user' => $user,
             'token' => $accessToken->plainTextToken,
         ];
     }
-
-    
 
     public function login(array $credentials): array
     {
@@ -56,16 +51,14 @@ final class AuthService
         ]);
 
         return [
-            'user'  => $user,
+            'user' => $user,
             'token' => $accessToken->plainTextToken,
         ];
     }
 
-    
-
     public function logout(User $user): void
     {
-        
+
         $token = $user->currentAccessToken();
         $token->delete();
 

@@ -15,8 +15,6 @@ final class FeedingEventController extends Controller
         private readonly FeedingService $feedingService,
     ) {}
 
-    
-
     public function index(Request $request, Device $device): JsonResponse
     {
         Gate::authorize('view', $device);
@@ -28,8 +26,6 @@ final class FeedingEventController extends Controller
 
         return response()->json($events);
     }
-
-    
 
     public function feed(Request $request, Device $device): JsonResponse
     {
@@ -46,7 +42,7 @@ final class FeedingEventController extends Controller
 
         return response()->json([
             'message' => 'Comando de alimentação enviado.',
-            'event'   => $event,
+            'event' => $event,
         ], 201);
     }
 }

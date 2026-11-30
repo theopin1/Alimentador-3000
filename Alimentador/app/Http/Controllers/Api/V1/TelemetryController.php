@@ -16,11 +16,9 @@ final class TelemetryController extends Controller
         private readonly TelemetryService $telemetryService,
     ) {}
 
-    
-
     public function ingest(StoreTelemetryRequest $request): JsonResponse
     {
-        
+
         $device = $request->get('authenticated_device');
 
         $reading = $this->telemetryService->ingest($device, $request->validated());
@@ -30,8 +28,6 @@ final class TelemetryController extends Controller
             'reading' => $reading,
         ], 201);
     }
-
-    
 
     public function index(Request $request, Device $device): JsonResponse
     {
@@ -44,8 +40,6 @@ final class TelemetryController extends Controller
 
         return response()->json($readings);
     }
-
-    
 
     public function latest(Device $device): JsonResponse
     {

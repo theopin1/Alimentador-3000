@@ -37,61 +37,45 @@ class Device extends Model
         'api_token',
     ];
 
-    
-
     public static function generateApiToken(): array
     {
         $plain = Str::random(64);
 
         return [
             'plain' => $plain,
-            'hash'  => hash('sha256', $plain),
+            'hash' => hash('sha256', $plain),
         ];
     }
-
-    
 
     public static function findByToken(string $plainToken): ?self
     {
         return static::where('api_token', hash('sha256', $plainToken))->first();
     }
 
-    
-
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
-
-    
 
     public function telemetryReadings(): HasMany
     {
         return $this->hasMany(TelemetryReading::class);
     }
 
-    
-
     public function latestTelemetry(): HasOne
     {
         return $this->hasOne(TelemetryReading::class)->latestOfMany('read_at');
     }
-
-    
 
     public function feedingSchedules(): HasMany
     {
         return $this->hasMany(FeedingSchedule::class);
     }
 
-    
-
     public function feedingEvents(): HasMany
     {
         return $this->hasMany(FeedingEvent::class);
     }
-
-    
 
     public function alerts(): HasMany
     {

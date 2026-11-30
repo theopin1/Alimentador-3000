@@ -11,24 +11,24 @@ use Illuminate\Support\Facades\Log;
 final class TelemetryService
 {
     private const RESERVOIR_LOW_THRESHOLD_CM = 2.9;
+
     private const TEMPERATURE_HIGH_THRESHOLD_C = 35.0;
+
     private const HUMIDITY_HIGH_THRESHOLD_PCT = 12.0;
 
     public function __construct(
         private readonly AlertService $alertService,
     ) {}
 
-
-
     public function ingest(Device $device, array $data): TelemetryReading
     {
         return DB::transaction(function () use ($device, $data) {
             $reading = $device->telemetryReadings()->create([
                 'reservoir_level_cm' => $data['reservoir_level_cm'] ?? null,
-                'temperature'        => $data['temperature'] ?? null,
-                'humidity'           => $data['humidity'] ?? null,
-                'battery_voltage'    => $data['battery_voltage'] ?? null,
-                'read_at'            => $data['read_at'] ?? now(),
+                'temperature' => $data['temperature'] ?? null,
+                'humidity' => $data['humidity'] ?? null,
+                'battery_voltage' => $data['battery_voltage'] ?? null,
+                'read_at' => $data['read_at'] ?? now(),
             ]);
 
             if ($device->status !== 'online') {
@@ -38,15 +38,13 @@ final class TelemetryService
             $this->evaluateAlerts($device, $reading);
 
             Log::debug('Telemetria registrada.', [
-                'device_id'  => $device->id,
+                'device_id' => $device->id,
                 'reading_id' => $reading->id,
             ]);
 
             return $reading;
         });
     }
-
-
 
     public function getHistory(Device $device, int $perPage = 50): LengthAwarePaginator
     {
@@ -56,8 +54,6 @@ final class TelemetryService
             ->paginate(min($perPage, 100));
     }
 
-
-
     public function getLatest(Device $device): ?TelemetryReading
     {
         return $device->telemetryReadings()
@@ -65,8 +61,6 @@ final class TelemetryService
             ->orderByDesc('id')
             ->first();
     }
-
-
 
     private function evaluateAlerts(Device $device, TelemetryReading $reading): void
     {

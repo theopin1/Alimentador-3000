@@ -5,13 +5,12 @@ namespace App\Services;
 use App\Models\Alert;
 use App\Models\Device;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
 
 final class AlertService
 {
-    
-
     public function listForUser(User $user, int $perPage = 30): LengthAwarePaginator
     {
         return $user->alerts()
@@ -20,12 +19,10 @@ final class AlertService
             ->paginate(min($perPage, 100));
     }
 
-    
-
     public function markAsRead(Alert $alert, User $user): void
     {
         if ($alert->device->user_id !== $user->id) {
-            throw new \Illuminate\Auth\Access\AuthorizationException(
+            throw new AuthorizationException(
                 'Você não tem permissão para acessar este alerta.'
             );
         }
@@ -33,13 +30,11 @@ final class AlertService
         $alert->update(['is_read' => true]);
 
         Log::debug('Alerta marcado como lido.', [
-            'alert_id'  => $alert->id,
+            'alert_id' => $alert->id,
             'device_id' => $alert->device_id,
-            'user_id'   => $user->id,
+            'user_id' => $user->id,
         ]);
     }
-
-    
 
     public function createIfNotExists(
         Device $device,
@@ -57,22 +52,20 @@ final class AlertService
         }
 
         $alert = $device->alerts()->create([
-            'type'     => $type,
-            'message'  => $message,
+            'type' => $type,
+            'message' => $message,
             'severity' => $severity,
         ]);
 
         Log::warning('Alerta gerado automaticamente.', [
-            'alert_id'  => $alert->id,
+            'alert_id' => $alert->id,
             'device_id' => $device->id,
-            'type'      => $type,
-            'severity'  => $severity,
+            'type' => $type,
+            'severity' => $severity,
         ]);
 
         return $alert;
     }
-
-    
 
     public function resolveByType(Device $device, string $type): void
     {
@@ -84,18 +77,16 @@ final class AlertService
         if ($updated > 0) {
             Log::info('Alertas resolvidos automaticamente.', [
                 'device_id' => $device->id,
-                'type'      => $type,
-                'count'     => $updated,
+                'type' => $type,
+                'count' => $updated,
             ]);
         }
     }
 
-    
-
     public function resolve(Alert $alert, User $user): void
     {
         if ($alert->device->user_id !== $user->id) {
-            throw new \Illuminate\Auth\Access\AuthorizationException(
+            throw new AuthorizationException(
                 'Você não tem permissão para acessar este alerta.'
             );
         }
@@ -104,9 +95,9 @@ final class AlertService
             $alert->update(['resolved_at' => now()]);
 
             Log::info('Alerta resolvido manualmente.', [
-                'alert_id'  => $alert->id,
+                'alert_id' => $alert->id,
                 'device_id' => $alert->device_id,
-                'user_id'   => $user->id,
+                'user_id' => $user->id,
             ]);
         }
     }
