@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\AlertSeverity;
+use App\Enums\AlertType;
 use App\Models\Device;
 use App\Models\TelemetryReading;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -11,12 +14,6 @@ use Illuminate\Support\Facades\Log;
 
 final class TelemetryService
 {
-    private const RESERVOIR_LOW_THRESHOLD_CM = 2.9;
-
-    private const TEMPERATURE_HIGH_THRESHOLD_C = 35.0;
-
-    private const HUMIDITY_HIGH_THRESHOLD_PCT = 12.0;
-
     public function __construct(
         private readonly AlertService $alertService,
     ) {}
@@ -77,45 +74,64 @@ final class TelemetryService
             ->first();
     }
 
+    /**
+     * REQ-TEL-06 a 09: cada medida abre o alerta ao passar do limite e só resolve
+     * depois de voltar além da margem (histerese). Valores nulos não mudam nada.
+     */
     private function evaluateAlerts(Device $device, TelemetryReading $reading): void
     {
-        if ($reading->reservoir_level_cm !== null) {
-            if ($reading->reservoir_level_cm < self::RESERVOIR_LOW_THRESHOLD_CM) {
-                $this->alertService->createIfNotExists(
-                    device: $device,
-                    type: 'low_reservoir',
-                    message: 'Nível do reservatório crítico! Reabastecimento necessário.',
-                    severity: 'critical',
-                );
-            } else {
-                $this->alertService->resolveByType($device, 'low_reservoir');
-            }
+        $limits = config('alimentador.alerts');
+        $reservoir = $reading->reservoir_level_percentage;
+
+        $this->applyRule(
+            device: $device,
+            type: AlertType::LowReservoir,
+            severity: AlertSeverity::Critical,
+            value: $reservoir,
+            breached: fn (float $v) => $v < $limits['low_reservoir_percent'],
+            cleared: fn (float $v) => $v >= $limits['low_reservoir_clear_percent'],
+            message: fn (float $v) => "Ração acabando ({$v}% do reservatório). Reabasteça o alimentador.",
+        );
+
+        $this->applyRule(
+            device: $device,
+            type: AlertType::HighTemperature,
+            severity: AlertSeverity::Warning,
+            value: $reading->temperature,
+            breached: fn (float $v) => $v > $limits['high_temperature_c'],
+            cleared: fn (float $v) => $v <= $limits['high_temperature_clear_c'],
+            message: fn (float $v) => "Temperatura elevada ({$v}°C). Risco de deterioração da ração.",
+        );
+
+        $this->applyRule(
+            device: $device,
+            type: AlertType::HighHumidity,
+            severity: AlertSeverity::Warning,
+            value: $reading->humidity,
+            breached: fn (float $v) => $v > $limits['high_humidity_percent'],
+            cleared: fn (float $v) => $v <= $limits['high_humidity_clear_percent'],
+            message: fn (float $v) => "Umidade elevada ({$v}%). Risco de mofo na ração.",
+        );
+    }
+
+    private function applyRule(
+        Device $device,
+        AlertType $type,
+        AlertSeverity $severity,
+        float|string|null $value,
+        Closure $breached,
+        Closure $cleared,
+        Closure $message,
+    ): void {
+        if ($value === null) {
+            return;   // REQ-TEL-08
         }
 
-        if ($reading->temperature !== null) {
-            if ($reading->temperature > self::TEMPERATURE_HIGH_THRESHOLD_C) {
-                $this->alertService->createIfNotExists(
-                    device: $device,
-                    type: 'high_temperature',
-                    message: "Temperatura elevada ({$reading->temperature}°C). Risco de deterioração da ração.",
-                    severity: 'warning',
-                );
-            } else {
-                $this->alertService->resolveByType($device, 'high_temperature');
-            }
-        }
-
-        if ($reading->humidity !== null) {
-            if ($reading->humidity > self::HUMIDITY_HIGH_THRESHOLD_PCT) {
-                $this->alertService->createIfNotExists(
-                    device: $device,
-                    type: 'high_humidity',
-                    message: "Umidade elevada ({$reading->humidity}%). Risco de mofo na ração.",
-                    severity: 'warning',
-                );
-            } else {
-                $this->alertService->resolveByType($device, 'high_humidity');
-            }
+        $value = (float) $value;
+        if ($breached($value)) {
+            $this->alertService->createIfNotExists($device, $type, $message($value), $severity);
+        } elseif ($cleared($value)) {
+            $this->alertService->resolveByType($device, $type);
         }
     }
 }

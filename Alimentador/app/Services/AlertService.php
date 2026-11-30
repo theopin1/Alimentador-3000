@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\AlertSeverity;
+use App\Enums\AlertType;
 use App\Models\Alert;
 use App\Models\Device;
 use App\Models\User;
@@ -38,9 +40,9 @@ final class AlertService
 
     public function createIfNotExists(
         Device $device,
-        string $type,
+        AlertType $type,
         string $message,
-        string $severity,
+        AlertSeverity $severity,
     ): ?Alert {
         $exists = $device->alerts()
             ->where('type', $type)
@@ -60,14 +62,14 @@ final class AlertService
         Log::warning('Alerta gerado automaticamente.', [
             'alert_id' => $alert->id,
             'device_id' => $device->id,
-            'type' => $type,
-            'severity' => $severity,
+            'type' => $type->value,
+            'severity' => $severity->value,
         ]);
 
         return $alert;
     }
 
-    public function resolveByType(Device $device, string $type): void
+    public function resolveByType(Device $device, AlertType $type): void
     {
         $updated = $device->alerts()
             ->where('type', $type)
@@ -77,7 +79,7 @@ final class AlertService
         if ($updated > 0) {
             Log::info('Alertas resolvidos automaticamente.', [
                 'device_id' => $device->id,
-                'type' => $type,
+                'type' => $type->value,
                 'count' => $updated,
             ]);
         }
