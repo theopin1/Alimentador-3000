@@ -1,6 +1,7 @@
 import { FiDroplet, FiBattery, FiThermometer, FiLoader } from 'react-icons/fi';
 import { LuPlay } from 'react-icons/lu';
 import { useManualFeed } from '../../../hooks/useManualFeed';
+import { manualFeedToast } from '../../../hooks/manualFeedToast';
 import { useToast } from '../../../hooks/useToast';
 import { useDisclosure } from '../../../hooks/useDisclosure';
 import { ConfirmDialog } from '../../../components/ui';
@@ -113,10 +114,8 @@ export function DeviceCard({ device, onSelect }: DeviceCardProps) {
 
   async function handleConfirmFeed() {
     try {
-      await feed(device.id);
-      showToast(commonStrings.feed.success(displayName), {
-        variant: 'success',
-      });
+      const toast = manualFeedToast(await feed(device.id), displayName);
+      showToast(toast.message, toast.options);
       onConfirmClose();
     } catch (error) {
       const message =

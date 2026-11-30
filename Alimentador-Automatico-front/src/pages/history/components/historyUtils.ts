@@ -44,10 +44,15 @@ export function getStatusBadge(status: FeedingEventStatus): StatusBadge {
         label: historyStrings.status.success,
         className: 'bg-emerald-100 text-emerald-700',
       };
-    case 'failure':
+    case 'failed':
       return {
-        label: historyStrings.status.failure,
+        label: historyStrings.status.failed,
         className: 'bg-red-100 text-red-700',
+      };
+    case 'timeout':
+      return {
+        label: historyStrings.status.timeout,
+        className: 'bg-zinc-200 text-zinc-700',
       };
     case 'pending':
       return {

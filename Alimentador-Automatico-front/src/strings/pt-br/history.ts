@@ -16,7 +16,8 @@ export const historyStrings = {
   },
   status: {
     success: 'Concluída',
-    failure: 'Falhou',
+    failed: 'Falhou',
+    timeout: 'Não respondeu',
     pending: 'Pendente',
   },
 } as const;
