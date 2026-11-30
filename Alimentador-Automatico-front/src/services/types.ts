@@ -74,7 +74,8 @@ export interface FeedingEvent {
   created_at: ISODate;
 }
 
-export type AlertSeverity = 'low' | 'medium' | 'high' | 'critical' | string;
+/** Severidades que a API usa (spec 002). `string` cobre valores futuros. */
+export type AlertSeverity = 'info' | 'warning' | 'critical' | string;
 
 export interface Alert {
   id: ID;

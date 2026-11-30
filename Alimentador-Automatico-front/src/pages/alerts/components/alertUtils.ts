@@ -28,21 +28,15 @@ export function getSeverityInfo(severity: AlertSeverity): SeverityInfo {
         dotClassName: 'bg-red-600',
         textClassName: 'text-red-700',
       };
-    case 'high':
+    case 'warning':
       return {
-        label: alertsStrings.severity.high,
-        dotClassName: 'bg-orange-500',
-        textClassName: 'text-orange-600',
-      };
-    case 'medium':
-      return {
-        label: alertsStrings.severity.medium,
+        label: alertsStrings.severity.warning,
         dotClassName: 'bg-amber-400',
         textClassName: 'text-amber-600',
       };
-    case 'low':
+    case 'info':
       return {
-        label: alertsStrings.severity.low,
+        label: alertsStrings.severity.info,
         dotClassName: 'bg-sky-400',
         textClassName: 'text-sky-600',
       };

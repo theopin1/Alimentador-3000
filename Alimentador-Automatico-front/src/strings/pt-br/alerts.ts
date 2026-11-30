@@ -15,9 +15,8 @@ export const alertsStrings = {
   severityLabel: (label: string) => `Gravidade: ${label}`,
   severity: {
     critical: 'Crítico',
-    high: 'Alta',
-    medium: 'Média',
-    low: 'Baixa',
+    warning: 'Atenção',
+    info: 'Informativo',
   },
   type: {
     low_reservoir: 'Reservatório baixo',
