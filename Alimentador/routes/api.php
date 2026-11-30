@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AlertController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceCommandController;
 use App\Http\Controllers\Api\V1\DeviceController;
+use App\Http\Controllers\Api\V1\DeviceEventController;
 use App\Http\Controllers\Api\V1\FeedingEventController;
 use App\Http\Controllers\Api\V1\FeedingScheduleController;
 use App\Http\Controllers\Api\V1\TelemetryController;
@@ -27,6 +28,7 @@ Route::middleware(AuthenticateDevice::class)
         Route::post('/telemetry', [TelemetryController::class, 'ingest']);
         Route::get('/schedules', [FeedingScheduleController::class, 'deviceSchedules']);
         Route::get('/commands', [DeviceCommandController::class, 'index']);
+        Route::post('/events', [DeviceEventController::class, 'store']);
         Route::post('/commands/{command}/result', [DeviceCommandController::class, 'result'])->whereNumber('command');
     });
 

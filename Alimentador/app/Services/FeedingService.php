@@ -12,6 +12,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -127,6 +128,47 @@ final class FeedingService
         ]);
 
         return $event->fresh();
+    }
+
+    /**
+     * REQ-HIST-01/04/05: grava uma refeição agendada informada pelo dispositivo.
+     * Um registro repetido devolve o evento existente.
+     *
+     * @return array{0: FeedingEvent, 1: bool} o evento e se ele foi criado agora
+     */
+    public function recordScheduledFeeding(
+        Device $device,
+        ?int $scheduleId,
+        int $portionGrams,
+        Carbon $executedAt,
+        FeedingEventStatus $status,
+    ): array {
+        // Q2: agendamento apagado ou de outro dispositivo vira refeição sem agendamento.
+        $ownScheduleId = $scheduleId !== null && $device->feedingSchedules()->whereKey($scheduleId)->exists()
+            ? $scheduleId
+            : null;
+
+        $event = $device->feedingEvents()->firstOrCreate(
+            [
+                'trigger_type' => 'scheduled',
+                'schedule_id' => $ownScheduleId,
+                'executed_at' => $executedAt,
+            ],
+            [
+                'portion_grams' => $portionGrams,
+                'status' => $status,
+            ],
+        );
+
+        if ($event->wasRecentlyCreated) {
+            Log::info('Refeição agendada registrada pelo dispositivo.', [
+                'device_id' => $device->id,
+                'event_id' => $event->id,
+                'schedule_id' => $ownScheduleId,
+            ]);
+        }
+
+        return [$event, $event->wasRecentlyCreated];
     }
 
     /** REQ-FEED-04/05: o comando pendente mais antigo e ainda válido, ou null. */
