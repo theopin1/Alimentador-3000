@@ -14,11 +14,13 @@ class StoreTelemetryRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'reservoir_level_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'reservoir_level_cm' => ['nullable', 'numeric', 'min:0', 'max:400'],
             'temperature' => ['nullable', 'numeric', 'min:-40', 'max:80'],
             'humidity' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'battery_voltage' => ['nullable', 'numeric', 'min:0', 'max:25'],
-            'read_at' => ['nullable', 'date'],
+            // Até 5 min no futuro, para tolerar diferença de relógio (como na spec 009).
+            'read_at' => ['nullable', 'date', 'before_or_equal:'.now()->addMinutes(5)->toIso8601String()],
         ];
     }
 

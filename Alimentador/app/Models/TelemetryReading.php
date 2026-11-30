@@ -16,6 +16,7 @@ class TelemetryReading extends Model
     protected $fillable = [
         'device_id',
         'reservoir_level_cm',
+        'reservoir_level_percent',
         'temperature',
         'humidity',
         'battery_voltage',
@@ -30,6 +31,7 @@ class TelemetryReading extends Model
     {
         return [
             'reservoir_level_cm' => 'decimal:2',
+            'reservoir_level_percent' => 'decimal:2',
             'temperature' => 'decimal:2',
             'humidity' => 'decimal:2',
             'battery_voltage' => 'decimal:2',
@@ -37,27 +39,25 @@ class TelemetryReading extends Model
         ];
     }
 
+    /**
+     * Nível do reservatório em % (spec 002). Usa a porcentagem enviada pelo firmware;
+     * para leituras antigas, só em cm, converte com a altura configurada.
+     */
     protected function reservoirLevelPercentage(): Attribute
     {
         return Attribute::make(
             get: function () {
+                if ($this->reservoir_level_percent !== null) {
+                    return (float) $this->reservoir_level_percent;
+                }
                 if ($this->reservoir_level_cm === null) {
                     return null;
                 }
 
-                $maxHeightCm = 14.0;
-                $currentHeight = (float) $this->reservoir_level_cm;
+                $height = (float) config('alimentador.reservoir_height_cm');
+                $percentage = ((float) $this->reservoir_level_cm / $height) * 100;
 
-                if ($currentHeight >= $maxHeightCm) {
-                    return 100.0;
-                }
-                if ($currentHeight <= 0) {
-                    return 0.0;
-                }
-
-                $percentage = ($currentHeight / $maxHeightCm) * 100;
-
-                return round($percentage, 2);
+                return round(max(0.0, min(100.0, $percentage)), 2);
             }
         );
     }

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Device;
 use App\Models\TelemetryReading;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -25,10 +26,11 @@ final class TelemetryService
         return DB::transaction(function () use ($device, $data) {
             $reading = $device->telemetryReadings()->create([
                 'reservoir_level_cm' => $data['reservoir_level_cm'] ?? null,
+                'reservoir_level_percent' => $data['reservoir_level_percent'] ?? null,
                 'temperature' => $data['temperature'] ?? null,
                 'humidity' => $data['humidity'] ?? null,
                 'battery_voltage' => $data['battery_voltage'] ?? null,
-                'read_at' => $data['read_at'] ?? now(),
+                'read_at' => $this->readAt($data['read_at'] ?? null),
             ]);
 
             if ($device->status !== 'online') {
@@ -44,6 +46,19 @@ final class TelemetryService
 
             return $reading;
         });
+    }
+
+    /**
+     * REQ-TEL-03/04: horário com fuso é convertido para UTC; sem fuso (firmware antigo,
+     * que manda a hora local), não dá para saber o fuso, então usa a hora de recebimento.
+     */
+    private function readAt(?string $value): Carbon
+    {
+        if ($value === null || ! preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', trim($value))) {
+            return now();
+        }
+
+        return Carbon::parse($value)->utc();
     }
 
     public function getHistory(Device $device, int $perPage = 50): LengthAwarePaginator
