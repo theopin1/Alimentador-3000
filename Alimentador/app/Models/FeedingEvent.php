@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FeedingEventStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,7 @@ class FeedingEvent extends Model
     {
         return [
             'portion_grams' => 'integer',
+            'status' => FeedingEventStatus::class,
             'executed_at' => 'datetime',
         ];
     }

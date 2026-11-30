@@ -41,8 +41,8 @@ final class FeedingEventController extends Controller
         );
 
         return response()->json([
-            'message' => 'Comando de alimentação enviado.',
+            'message' => 'Comando enviado ao alimentador.',
             'event' => $event,
-        ], 201);
+        ], 202);
     }
 }

@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Enums\FeedingEventStatus;
+use App\Exceptions\ManualFeedAlreadyPendingException;
 use App\Models\Device;
 use App\Models\FeedingEvent;
 use App\Models\FeedingSchedule;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 final class FeedingService
@@ -14,6 +18,9 @@ final class FeedingService
     private const DEFAULT_PORTION_GRAMS = 50;
 
     private const MAX_SCHEDULES_PER_DEVICE = 20;
+
+    /** Q1 da spec 004: um comando manual vale por 2 minutos. */
+    public const COMMAND_TTL_SECONDS = 120;
 
     public function listSchedules(Device $device): Collection
     {
@@ -86,23 +93,55 @@ final class FeedingService
             ->paginate(min($perPage, 100));
     }
 
+    /**
+     * Cria um comando manual pendente para o dispositivo executar (spec 004).
+     *
+     * @throws ManualFeedAlreadyPendingException se já houver um comando válido aguardando
+     */
     public function triggerManualFeed(Device $device, ?int $portionGrams = null): FeedingEvent
     {
         $portion = $portionGrams ?? self::DEFAULT_PORTION_GRAMS;
 
-        $event = $device->feedingEvents()->create([
-            'trigger_type' => 'manual',
-            'portion_grams' => $portion,
-            'status' => 'success',
-            'executed_at' => now(),
-        ]);
+        $event = DB::transaction(function () use ($device, $portion) {
+            $this->expireStaleCommands($device);
 
-        Log::info('Alimentação manual acionada.', [
+            $pending = $this->pendingManualCommands($device)->lockForUpdate()->first();
+            if ($pending) {
+                throw new ManualFeedAlreadyPendingException($pending);
+            }
+
+            return $device->feedingEvents()->create([
+                'trigger_type' => 'manual',
+                'portion_grams' => $portion,
+                'status' => FeedingEventStatus::Pending,
+                'executed_at' => null,
+            ]);
+        });
+
+        Log::info('Alimentação manual solicitada.', [
             'device_id' => $device->id,
             'event_id' => $event->id,
             'grams' => $portion,
         ]);
 
-        return $event;
+        return $event->fresh();
+    }
+
+    /** Comandos manuais ainda aguardando o dispositivo, do mais antigo ao mais novo. */
+    private function pendingManualCommands(Device $device): HasMany
+    {
+        return $device->feedingEvents()
+            ->where('trigger_type', 'manual')
+            ->where('status', FeedingEventStatus::Pending)
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+
+    /** REQ-FEED-05: comandos pendentes além do TTL viram timeout. */
+    private function expireStaleCommands(Device $device): void
+    {
+        $this->pendingManualCommands($device)
+            ->where('created_at', '<=', now()->subSeconds(self::COMMAND_TTL_SECONDS))
+            ->update(['status' => FeedingEventStatus::Timeout]);
     }
 }
