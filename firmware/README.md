@@ -15,6 +15,8 @@ idf.py menuconfig   # menu "Alimentador 3000"
 | `URL base da API` | Ex.: `http://192.168.0.10:8000`, sem barra no final |
 | `Token do dispositivo` | Token gerado pela API ao cadastrar o dispositivo |
 | `Fuso horário` | Formato POSIX TZ. Padrão `<-03>3` (Brasília) |
+| `Altura útil do reservatório (mm)` | Do sensor até o fundo vazio. Padrão 140 (14 cm) |
+| `Intervalo entre leituras de telemetria (s)` | Padrão 60 |
 
 ## Agendamentos
 

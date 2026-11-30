@@ -24,4 +24,20 @@ menu "Alimentador 3000"
             Padrão: Brasília, UTC-3, sem horário de verão.
             Exemplos: "<-04>4" (Manaus), "<-05>5" (Rio Branco).
 
+    config ALIMENTADOR_RESERVOIR_HEIGHT_MM
+        int "Altura útil do reservatório (mm)"
+        default 140
+        range 20 1000
+        help
+            Distância do sensor HC-SR04 até o fundo do reservatório vazio.
+            Usada para converter a distância medida em porcentagem de ração.
+            Padrão: 140 mm (14 cm), a altura do modelo atual.
+
+    config ALIMENTADOR_TELEMETRY_INTERVAL_S
+        int "Intervalo entre leituras de telemetria (s)"
+        default 60
+        range 5 3600
+        help
+            De quanto em quanto tempo o alimentador envia nível, temperatura e umidade.
+
 endmenu

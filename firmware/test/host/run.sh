@@ -10,7 +10,7 @@ BUILD="${BUILD_DIR:-/tmp/firmware-host-tests}"
 cmake -S "$HERE" -B "$BUILD" -DCMAKE_BUILD_TYPE=Debug > /dev/null
 cmake --build "$BUILD" -- --no-print-directory > /dev/null
 status=0
-for t in test_schedule test_command test_feed_report; do
+for t in test_schedule test_command test_feed_report test_telemetry; do
     echo "== $t"
     "$BUILD/$t" || status=1
 done

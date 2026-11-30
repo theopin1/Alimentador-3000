@@ -48,3 +48,12 @@ add_executable(test_feed_report test_feed_report.c)
 target_link_libraries(test_feed_report PRIVATE feed_report unity)
 target_compile_options(test_feed_report PRIVATE -Wall -Wextra -Werror)
 add_test(NAME feed_report COMMAND test_feed_report)
+
+add_library(telemetry STATIC ${COMPONENTS_DIR}/telemetry/telemetry.c)
+target_include_directories(telemetry PUBLIC ${COMPONENTS_DIR}/telemetry/include)
+target_compile_options(telemetry PRIVATE -Wall -Wextra -Werror)
+
+add_executable(test_telemetry test_telemetry.c)
+target_link_libraries(test_telemetry PRIVATE telemetry unity)
+target_compile_options(test_telemetry PRIVATE -Wall -Wextra -Werror)
+add_test(NAME telemetry COMMAND test_telemetry)

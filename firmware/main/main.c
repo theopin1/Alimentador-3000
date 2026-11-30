@@ -25,6 +25,7 @@
 #include "schedule.h"
 #include "command.h"
 #include "feed_report.h"
+#include "telemetry.h"
 
 /* Wi-Fi: credenciais recebidas pelo app ESP-Touch (SmartConfig) e salvas na NVS */
 /* Modo de teste: se existir main/wifi_dev.h (veja wifi_dev.h.example),
@@ -57,7 +58,9 @@ static volatile bool g_time_synced = false;
 #define EVENTS_API_URL   CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/events"
 #define TOKEN            CONFIG_ALIMENTADOR_DEVICE_TOKEN
 
-#define RESERVOIR_HEIGHT_CM 30.0f
+/* Spec 002 (Q1): altura útil do reservatório, em mm no Kconfig. */
+#define RESERVOIR_HEIGHT_CM ((float)CONFIG_ALIMENTADOR_RESERVOIR_HEIGHT_MM / 10.0f)
+#define TELEMETRY_INTERVAL_MS (CONFIG_ALIMENTADOR_TELEMETRY_INTERVAL_S * 1000)
 
 #define SERVO_GPIO       GPIO_NUM_25
 #define SERVO_FREQ_HZ    50
@@ -514,53 +517,6 @@ static bool should_feed_now(schedule_t *fired) {
 
 /* ---------- HTTP ---------- */
 
-static void send_telemetry(float reservoir_cm, float bowl_cm,
-                           float temperature, float humidity) {
-    char read_at[20];
-    time_t now;
-    struct tm timeinfo;
-    time(&now);
-    localtime_r(&now, &timeinfo);
-    strftime(read_at, sizeof(read_at), "%Y-%m-%d %H:%M:%S", &timeinfo);
-
-    char payload[256];
-    snprintf(payload, sizeof(payload),
-        "{"
-        "\"reservoir_level_cm\":%.1f,"
-        "\"bowl_level_cm\":%.1f,"
-        "\"temperature\":%.1f,"
-        "\"humidity\":%.1f,"
-        "\"battery_voltage\":0.0,"
-        "\"read_at\":\"%s\""
-        "}",
-        reservoir_cm, bowl_cm, temperature, humidity, read_at);
-
-    ESP_LOGI(TAG, "Payload: %s", payload);
-
-    esp_http_client_config_t config = {
-        .url                   = API_URL,
-        .method                = HTTP_METHOD_POST,
-        .timeout_ms            = 10000,
-        .buffer_size           = 1024,
-        .buffer_size_tx        = 1024,
-        .disable_auto_redirect = true,
-        .keep_alive_enable     = false,
-    };
-
-    esp_http_client_handle_t client = esp_http_client_init(&config);
-    esp_http_client_set_header(client, "Content-Type", "application/json");
-    esp_http_client_set_header(client, "X-Device-Token", TOKEN);
-    esp_http_client_set_header(client, "Connection", "close");
-    esp_http_client_set_post_field(client, payload, strlen(payload));
-
-    esp_err_t err = esp_http_client_perform(client);
-    if (err == ESP_OK)
-        ESP_LOGI(TAG, "HTTP %d", esp_http_client_get_status_code(client));
-    else
-        ESP_LOGE(TAG, "Erro HTTP: %s", esp_err_to_name(err));
-
-    esp_http_client_cleanup(client);
-}
 
 /* ---------- Alimentação ---------- */
 
@@ -690,38 +646,35 @@ void telemetry_task(void *pvParameter) {
     sync_time();
 
     while (1) {
-        // HC-SR04
-        float dist_raw = hcsr04_read_cm();
-        if (dist_raw < 0 || dist_raw > RESERVOIR_HEIGHT_CM) {
-            ESP_LOGW(TAG, "HC-SR04: leitura fora do range (%.1f cm) — pulando", dist_raw);
-            vTaskDelay(pdMS_TO_TICKS(3000));
-            continue;
-        }
-        ESP_LOGI(TAG, "HC-SR04: distância bruta = %.1f cm", dist_raw);
-        float reservoir_cm = RESERVOIR_HEIGHT_CM - dist_raw;
+        telemetry_sample_t sample = { 0 };
 
-        // DHT11
-        float temperature = 0, humidity = 0;
-        esp_err_t dht_status = dht11_read(&temperature, &humidity);
-        if (dht_status != ESP_OK) {
-            ESP_LOGW(TAG, "DHT11: falha na leitura");
-        } else {
-            ESP_LOGI(TAG, "DHT11: temp=%.1f°C | hum=%.1f%%", temperature, humidity);
+        /* REQ-TEL-02: cada sensor que falhar vai como null, sem descartar os outros. */
+        float distance = hcsr04_read_cm();
+        sample.has_distance = distance >= 0;
+        sample.distance_cm = distance;
+        if (!sample.has_distance) {
+            ESP_LOGW(TAG, "HC-SR04: sem eco; nível vai como null");
+        } else if (distance > RESERVOIR_HEIGHT_CM) {
+            ESP_LOGW(TAG, "HC-SR04: %.1f cm é mais que a altura (%.1f cm); nível 0%%",
+                     distance, RESERVOIR_HEIGHT_CM);
         }
 
-        ESP_LOGI(TAG, "reservoir=%.1f cm | temp=%.1f | hum=%.1f",
-                 reservoir_cm,
-                 dht_status == ESP_OK ? temperature : 0,
-                 dht_status == ESP_OK ? humidity    : 0);
+        sample.has_climate = dht11_read(&sample.temperature_c, &sample.humidity_pct) == ESP_OK;
+        if (!sample.has_climate) {
+            ESP_LOGW(TAG, "DHT11: falha na leitura; temperatura e umidade vão como null");
+        }
 
-        send_telemetry(
-            reservoir_cm,
-            0.0f,
-            dht_status == ESP_OK ? temperature : 0,
-            dht_status == ESP_OK ? humidity    : 0
-        );
+        /* REQ-TEL-03/04: horário em UTC; sem NTP, null (a API usa a hora de recebimento). */
+        sample.has_time = g_time_synced;
+        sample.read_at = time(NULL);
 
-        vTaskDelay(pdMS_TO_TICKS(3000));
+        char body[TELEMETRY_JSON_MAX];
+        if (telemetry_json(&sample, RESERVOIR_HEIGHT_CM, body, sizeof(body)) > 0) {
+            int status = http_post_json(API_URL, body);
+            ESP_LOGI(TAG, "Telemetria %s -> HTTP %d", body, status);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(TELEMETRY_INTERVAL_MS));   /* REQ-TEL-05 */
     }
 }
 
