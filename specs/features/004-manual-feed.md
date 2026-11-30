@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **draft** |
+| Status | **approved** (30/11/2026) |
 | Área (prefixo dos IDs) | FEED |
 | Subprojeto | API, Firmware e Front |
 | Código envolvido | `Alimentador/app/Http/Controllers/Api/V1/FeedingEventController.php::feed`, `Alimentador/app/Services/FeedingService.php::triggerManualFeed`, migration `create_feeding_events_table`; `firmware/main/main.c::feeder_task`; front `hooks/useManualFeed.ts`, `services/feeding.service.ts`, `services/types.ts`, `pages/history/components/historyUtils.ts`, `DeviceCard.tsx`, `DeviceDetailPage.tsx` |
@@ -236,13 +236,13 @@ void command_mark_done(command_history_t *h, int32_t id);
 
 | # | Pergunta | Recomendação | Decisão |
 |---|---|---|---|
-| Q1 | Por quanto tempo um comando pendente vale (TTL)? | **2 minutos.** Dá tempo de sobra para a consulta de 5 s e evita liberar ração muito depois do clique, quando o dono já pode ter alimentado o animal à mão. | pendente |
-| Q2 | Como o dispositivo recebe o comando? | **Rota própria `GET /ingest/commands`, consultada a cada 5 s pela `feeder_task`.** Pegar carona na resposta da telemetria economiza requisições, mas a telemetria roda em outra tarefa e exigiria uma fila entre tarefas. A rota própria é mais simples e testável. | pendente |
-| Q3 | Clique repetido com um comando pendente: recusar (409) ou devolver o mesmo (202)? | **409 com o comando existente.** O app mostra "já existe uma alimentação aguardando", o que é honesto, e não cria eventos duplicados. | pendente |
-| Q4 | Gravar na NVS os ids executados, para não repetir após reinício? | **Não agora.** O risco (reiniciar exatamente entre executar e confirmar) é muito baixo e o TTL de 2 min o limita. Guardar só na RAM. | pendente |
-| Q5 | Registrar também as alimentações agendadas no histórico nesta spec? | **Não, spec separada (009).** Mantém este PR focado; a 009 reaproveita a rota de resultado. | pendente |
-| Q6 | Limitar a frequência de alimentações manuais (ex.: no máximo 1 a cada X minutos) para evitar excesso de ração? | **Não nesta spec.** O 409 já impede cliques seguidos enquanto o comando está pendente. Um limite diário de porções é decisão de produto para outra spec. | pendente |
-| Q7 | Trocar o enum do banco por string + Enum PHP? | **Sim** (detalhe na seção 5). Também alinha o front com a API: `failed` e `timeout` em vez de `failure`. | pendente |
+| Q1 | Por quanto tempo um comando pendente vale (TTL)? | **2 minutos.** Dá tempo de sobra para a consulta de 5 s e evita liberar ração muito depois do clique, quando o dono já pode ter alimentado o animal à mão. | aprovada a recomendação |
+| Q2 | Como o dispositivo recebe o comando? | **Rota própria `GET /ingest/commands`, consultada a cada 5 s pela `feeder_task`.** Pegar carona na resposta da telemetria economiza requisições, mas a telemetria roda em outra tarefa e exigiria uma fila entre tarefas. A rota própria é mais simples e testável. | aprovada a recomendação |
+| Q3 | Clique repetido com um comando pendente: recusar (409) ou devolver o mesmo (202)? | **409 com o comando existente.** O app mostra "já existe uma alimentação aguardando", o que é honesto, e não cria eventos duplicados. | aprovada a recomendação |
+| Q4 | Gravar na NVS os ids executados, para não repetir após reinício? | **Não agora.** O risco (reiniciar exatamente entre executar e confirmar) é muito baixo e o TTL de 2 min o limita. Guardar só na RAM. | aprovada a recomendação |
+| Q5 | Registrar também as alimentações agendadas no histórico nesta spec? | **Não, spec separada (009).** Mantém este PR focado; a 009 reaproveita a rota de resultado. | aprovada a recomendação |
+| Q6 | Limitar a frequência de alimentações manuais (ex.: no máximo 1 a cada X minutos) para evitar excesso de ração? | **Não nesta spec.** O 409 já impede cliques seguidos enquanto o comando está pendente. Um limite diário de porções é decisão de produto para outra spec. | aprovada a recomendação |
+| Q7 | Trocar o enum do banco por string + Enum PHP? | **Sim** (detalhe na seção 5). Também alinha o front com a API: `failed` e `timeout` em vez de `failure`. | aprovada a recomendação |
 
 ## 11. Rastreabilidade (preencher ao implementar)
 
