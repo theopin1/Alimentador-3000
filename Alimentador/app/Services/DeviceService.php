@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\FeedingEventStatus;
 use App\Exceptions\DeviceAlreadyPairedException;
 use App\Models\Device;
 use App\Models\User;
@@ -29,6 +30,15 @@ final class DeviceService
 
             if ($device === null) {
                 throw new \InvalidArgumentException('Alimentador não encontrado.');
+            }
+
+            // REQ-PAIR-01: parear de novo o próprio alimentador só atualiza o nome.
+            if ($device->user_id === $user->id) {
+                if ($name !== null) {
+                    $device->update(['name' => $name]);
+                }
+
+                return $device->fresh('latestTelemetry');
             }
 
             if ($device->user_id !== null) {
@@ -70,15 +80,29 @@ final class DeviceService
         return $device->fresh();
     }
 
+    /**
+     * REQ-PAIR-03: desvincula e limpa o que é do dono atual, para o próximo dono
+     * não herdar agendamentos, comandos pendentes nem alertas abertos.
+     */
     public function unpair(Device $device): void
     {
         $userId = $device->user_id;
 
-        $device->update([
-            'user_id' => null,
-            'paired_at' => null,
-            'name' => null,
-        ]);
+        DB::transaction(function () use ($device) {
+            $device->feedingSchedules()->delete();
+
+            $device->feedingEvents()
+                ->where('status', FeedingEventStatus::Pending)
+                ->update(['status' => FeedingEventStatus::Timeout]);
+
+            $device->alerts()->whereNull('resolved_at')->update(['resolved_at' => now()]);
+
+            $device->update([
+                'user_id' => null,
+                'paired_at' => null,
+                'name' => null,
+            ]);
+        });
 
         Log::info('Alimentador desvinculado.', [
             'device_id' => $device->id,

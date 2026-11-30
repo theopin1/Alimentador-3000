@@ -15,6 +15,9 @@ return [
     'device_rate_limit_per_minute' => (int) env('ALIMENTADOR_DEVICE_RATE_LIMIT_PER_MINUTE', 120),
     'device_auth_failures_per_minute' => (int) env('ALIMENTADOR_DEVICE_AUTH_FAILURES_PER_MINUTE', 30),
 
+    // Spec 005: tentativas de pareamento por usuário.
+    'pairing_attempts_per_minute' => (int) env('ALIMENTADOR_PAIRING_ATTEMPTS_PER_MINUTE', 10),
+
     // Spec 001: presença. Online se visto nos últimos 3 min; grava last_seen_at no máximo a cada 30 s.
     'device_online_window_seconds' => (int) env('ALIMENTADOR_DEVICE_ONLINE_WINDOW_SECONDS', 180),
     'device_last_seen_resolution_seconds' => 30,

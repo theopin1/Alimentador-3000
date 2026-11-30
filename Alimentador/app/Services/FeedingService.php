@@ -96,6 +96,7 @@ final class FeedingService
     {
         return $device->feedingEvents()
             ->with('schedule:id,scheduled_time')
+            ->since($device->paired_at)
             ->when($status, fn ($query) => $query->where('status', $status))
             ->orderByRaw('COALESCE(executed_at, created_at) DESC')
             ->orderByDesc('id')

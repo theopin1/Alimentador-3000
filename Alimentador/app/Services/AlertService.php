@@ -15,7 +15,9 @@ final class AlertService
 {
     public function listForUser(User $user, int $perPage = 30): LengthAwarePaginator
     {
+        // REQ-PAIR-04: só alertas a partir do pareamento atual de cada dispositivo.
         return $user->alerts()
+            ->whereColumn('alerts.created_at', '>=', 'devices.paired_at')
             ->with('device:id,name,serial_code')
             ->orderByDesc('created_at')
             ->paginate(min($perPage, 100));

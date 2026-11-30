@@ -57,6 +57,7 @@ final class TelemetryService
     public function getHistory(Device $device, int $perPage = 50): LengthAwarePaginator
     {
         return $device->telemetryReadings()
+            ->since($device->paired_at)
             ->orderByDesc('read_at')
             ->orderByDesc('id')
             ->paginate(min($perPage, 100));
@@ -65,6 +66,7 @@ final class TelemetryService
     public function getLatest(Device $device): ?TelemetryReading
     {
         return $device->telemetryReadings()
+            ->since($device->paired_at)
             ->orderByDesc('read_at')
             ->orderByDesc('id')
             ->first();

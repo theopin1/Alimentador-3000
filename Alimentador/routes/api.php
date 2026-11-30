@@ -43,7 +43,7 @@ Route::middleware('auth:sanctum')
         Route::get('/auth/user', [AuthController::class, 'user']);
 
         Route::get('/devices', [DeviceController::class, 'index']);
-        Route::post('/devices/pair', [DeviceController::class, 'pair']);
+        Route::post('/devices/pair', [DeviceController::class, 'pair'])->middleware('throttle:pairing');
         Route::get('/devices/{device}', [DeviceController::class, 'show']);
         Route::put('/devices/{device}', [DeviceController::class, 'update']);
         Route::delete('/devices/{device}', [DeviceController::class, 'destroy']);

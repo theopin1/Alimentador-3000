@@ -17,5 +17,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(120)->by($request->user()?->id ?: $request->ip());
         });
+
+        // Spec 005 (REQ-PAIR-02): tentativas de pareamento por usuário.
+        RateLimiter::for('pairing', function (Request $request) {
+            return Limit::perMinute((int) config('alimentador.pairing_attempts_per_minute'))
+                ->by('pairing:'.($request->user()?->id ?: $request->ip()));
+        });
     }
 }

@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Enums\FeedingEventStatus;
+use App\Models\Concerns\BelongsToCurrentPairing;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FeedingEvent extends Model
 {
+    use BelongsToCurrentPairing;
     use HasFactory;
 
     const UPDATED_AT = null;
