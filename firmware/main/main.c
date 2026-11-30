@@ -23,6 +23,7 @@
 #include "cJSON.h"
 #include "sdkconfig.h"
 #include "schedule.h"
+#include "command.h"
 
 /* Wi-Fi: credenciais recebidas pelo app ESP-Touch (SmartConfig) e salvas na NVS */
 /* Modo de teste: se existir main/wifi_dev.h (veja wifi_dev.h.example),
@@ -51,6 +52,7 @@ static volatile bool g_time_synced = false;
 /* URL e token vêm do sdkconfig (idf.py menuconfig → "Alimentador 3000"), que não é versionado. */
 #define SCHEDULE_API_URL CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/schedules"
 #define API_URL          CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/telemetry"
+#define COMMANDS_API_URL CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/commands"
 #define TOKEN            CONFIG_ALIMENTADOR_DEVICE_TOKEN
 
 #define RESERVOIR_HEIGHT_CM 30.0f
@@ -372,9 +374,11 @@ void servo_set_angle(uint8_t angle) {
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }
 
-static void fetch_schedules(void) {
+/* GET com o token do dispositivo. Retorna o status HTTP (0 se não conectou)
+ * e grava em buf, terminado em '\0', até cap - 1 bytes. */
+static int http_get(const char *url, char *buf, size_t cap, int *len) {
     esp_http_client_config_t config = {
-        .url        = SCHEDULE_API_URL,
+        .url        = url,
         .method     = HTTP_METHOD_GET,
         .timeout_ms = 10000,
         .keep_alive_enable = false,
@@ -384,18 +388,49 @@ static void fetch_schedules(void) {
     esp_http_client_set_header(client, "X-Device-Token", TOKEN);
     esp_http_client_set_header(client, "Connection", "close");
 
-    static char response[SCHEDULE_RESPONSE_MAX];
-    int response_len = 0;
     int status = 0;
-
-    esp_err_t err = esp_http_client_open(client, 0);
-    if (err == ESP_OK) {
+    *len = 0;
+    if (esp_http_client_open(client, 0) == ESP_OK) {
         esp_http_client_fetch_headers(client);
         status = esp_http_client_get_status_code(client);
-        response_len = esp_http_client_read_response(client, response, sizeof(response) - 1);
+        *len = esp_http_client_read_response(client, buf, (int)cap - 1);
     }
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
+
+    buf[*len > 0 ? *len : 0] = '\0';
+    return status;
+}
+
+/* POST de um JSON com o token do dispositivo. Retorna o status HTTP (0 se falhou). */
+static int http_post_json(const char *url, const char *body) {
+    esp_http_client_config_t config = {
+        .url                   = url,
+        .method                = HTTP_METHOD_POST,
+        .timeout_ms            = 10000,
+        .disable_auto_redirect = true,
+        .keep_alive_enable     = false,
+    };
+
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_header(client, "Accept", "application/json");
+    esp_http_client_set_header(client, "X-Device-Token", TOKEN);
+    esp_http_client_set_header(client, "Connection", "close");
+    esp_http_client_set_post_field(client, body, (int)strlen(body));
+
+    int status = 0;
+    if (esp_http_client_perform(client) == ESP_OK) {
+        status = esp_http_client_get_status_code(client);
+    }
+    esp_http_client_cleanup(client);
+    return status;
+}
+
+static void fetch_schedules(void) {
+    static char response[SCHEDULE_RESPONSE_MAX];
+    int response_len = 0;
+    int status = http_get(SCHEDULE_API_URL, response, sizeof(response), &response_len);
 
     /* REQ-FWS-06: em qualquer falha, mantém a última lista válida. */
     if (status != 200 || response_len <= 0) {
@@ -517,6 +552,48 @@ static void send_telemetry(float reservoir_cm, float bowl_cm,
     esp_http_client_cleanup(client);
 }
 
+/* ---------- Alimentação ---------- */
+
+static void dispense(void) {
+    servo_set_angle(90);
+    vTaskDelay(pdMS_TO_TICKS(SERVO_OPEN_MS));
+    servo_set_angle(0);
+}
+
+/* Spec 004: busca um comando manual, executa uma única vez e confirma.
+ * Se a confirmação falhar, o comando volta na próxima consulta e é só
+ * reconfirmado, sem acionar o servo de novo (REQ-FEED-09). */
+static command_history_t g_command_history;
+
+static void check_manual_command(void) {
+    static char response[COMMAND_RESPONSE_MAX];
+    int len = 0;
+    if (http_get(COMMANDS_API_URL, response, sizeof(response), &len) != 200 || len <= 0) {
+        return;
+    }
+
+    feed_command_t cmd;
+    if (!command_parse_json(response, (size_t)len, &cmd)) {
+        return;
+    }
+
+    if (command_already_done(&g_command_history, cmd.id)) {
+        ESP_LOGW(TAG, "Comando %ld já executado; reenviando confirmação", (long)cmd.id);
+    } else {
+        ESP_LOGI(TAG, "Comando manual %ld: alimentando...", (long)cmd.id);
+        dispense();
+        command_mark_done(&g_command_history, cmd.id);
+    }
+
+    char url[sizeof(COMMANDS_API_URL) + 32];
+    snprintf(url, sizeof(url), COMMANDS_API_URL "/%ld/result", (long)cmd.id);
+    int status = http_post_json(url, "{\"status\":\"success\"}");
+    /* 409: a API já considera o comando encerrado; não há o que reenviar. */
+    if (status != 200 && status != 409) {
+        ESP_LOGW(TAG, "Falha ao confirmar comando %ld (HTTP %d); tento de novo", (long)cmd.id, status);
+    }
+}
+
 /* ---------- Feeder Task ---------- */
 
 void feeder_task(void *pvParameter) {
@@ -527,11 +604,8 @@ void feeder_task(void *pvParameter) {
     // Espera Wi-Fi antes de buscar schedules
     xEventGroupWaitBits(wifi_event_group, CONNECTED_BIT, false, true, portMAX_DELAY);
 
-    while (!g_time_synced) {
-        ESP_LOGI(TAG, "Feeder aguardando NTP...");
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-
+    /* Não espera o NTP: comandos manuais não dependem do relógio (REQ-FEED-10).
+     * Os agendamentos só disparam com relógio válido (REQ-FWS-01). */
     ESP_LOGI(TAG, "Feeder pronto.");
 
     while (1) {
@@ -546,11 +620,11 @@ void feeder_task(void *pvParameter) {
         for (int i = 0; i < (CHECK_INTERVAL_MS / 5000); i++) {
             vTaskDelay(pdMS_TO_TICKS(5000)); // checa a cada 5s
 
+            check_manual_command();   /* REQ-FEED-08 */
+
             if (should_feed_now()) {
                 ESP_LOGI(TAG, "Horário bateu! Alimentando...");
-                servo_set_angle(90);
-                vTaskDelay(pdMS_TO_TICKS(SERVO_OPEN_MS));
-                servo_set_angle(0);
+                dispense();
             }
         }
     }
