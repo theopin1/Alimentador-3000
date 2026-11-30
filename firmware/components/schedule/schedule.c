@@ -1,7 +1,6 @@
 #include "schedule.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
@@ -80,8 +79,9 @@ bool feeder_should_fire(const schedule_list_t *list, const struct tm *now_local,
         if (!(s->days_mask & (1u << (api_day - 1)))) {
             continue;
         }
-        int sched_s = s->hour * 3600 + s->minute * 60;
-        if (abs(now_s - sched_s) <= SCHEDULE_TOLERANCE_S) {
+        /* REQ-FWS-02/05: janela [horário, horário + JANELA), nunca antes da hora. */
+        int elapsed = now_s - (s->hour * 3600 + s->minute * 60);
+        if (elapsed >= 0 && elapsed < SCHEDULE_FIRE_WINDOW_S) {
             match = s;
         }
     }

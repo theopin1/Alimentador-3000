@@ -131,13 +131,42 @@ static void test_char_P3_adjacent_schedules_fire_once(void)
     TEST_ASSERT_EQUAL_INT(1, count_fires(&list, MON, 7 * 3600 + 59 * 60 + 30, 8 * 3600 + 3 * 60, 5, &st));
 }
 
-/* P4: dispara 30 s antes do horário. */
-static void test_char_P4_fires_30s_early(void)
+/* ---------- AC-FWS-02 a 05: janela de disparo ---------- */
+
+static bool fires_at(const schedule_list_t *list, struct tm now)
+{
+    feeder_state_t fresh = {0};
+    return feeder_should_fire(list, &now, true, &fresh, NULL);
+}
+
+/* AC-FWS-02 */
+static void test_AC_FWS_02_fires_from_scheduled_time_until_window_end(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ONLY(MON)) }, .count = 1 };
+    TEST_ASSERT_TRUE(fires_at(&list, at(MON, 8, 0, 0)));
+    TEST_ASSERT_TRUE(fires_at(&list, at(MON, 8, 1, 59)));
+}
+
+/* AC-FWS-03 */
+static void test_AC_FWS_03_no_fire_after_window(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ONLY(MON)) }, .count = 1 };
+    TEST_ASSERT_FALSE(fires_at(&list, at(MON, 8, 2, 0)));
+}
+
+/* AC-FWS-04 */
+static void test_AC_FWS_04_no_fire_on_other_weekday(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ONLY(MON)) }, .count = 1 };
+    TEST_ASSERT_FALSE(fires_at(&list, at(TUE, 8, 0, 30)));
+}
+
+/* AC-FWS-05 */
+static void test_AC_FWS_05_never_fires_before_scheduled_time(void)
 {
     schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS) }, .count = 1 };
-    feeder_state_t st = {0};
-    struct tm now = at(MON, 7, 59, 30);
-    TEST_ASSERT_TRUE(feeder_should_fire(&list, &now, true, &st, NULL));
+    TEST_ASSERT_FALSE(fires_at(&list, at(MON, 7, 59, 59)));
+    TEST_ASSERT_FALSE(fires_at(&list, at(MON, 7, 59, 30)));
 }
 
 int main(void)
@@ -149,6 +178,9 @@ int main(void)
     RUN_TEST(test_AC_FWS_01_no_fire_when_clock_not_synced);
     RUN_TEST(test_AC_FWS_01_no_fire_when_year_before_2024);
     RUN_TEST(test_char_P3_adjacent_schedules_fire_once);
-    RUN_TEST(test_char_P4_fires_30s_early);
+    RUN_TEST(test_AC_FWS_02_fires_from_scheduled_time_until_window_end);
+    RUN_TEST(test_AC_FWS_03_no_fire_after_window);
+    RUN_TEST(test_AC_FWS_04_no_fire_on_other_weekday);
+    RUN_TEST(test_AC_FWS_05_never_fires_before_scheduled_time);
     return UNITY_END();
 }
