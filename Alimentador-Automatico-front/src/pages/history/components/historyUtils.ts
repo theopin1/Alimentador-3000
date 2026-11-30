@@ -1,5 +1,6 @@
 import type {
   FeedingEvent,
+  FeedingEventSchedule,
   FeedingEventStatus,
   FeedingTriggerType,
 } from '../../../services/types';
@@ -19,12 +20,18 @@ export function formatEventDateTime(event: FeedingEvent): string {
   });
 }
 
-export function formatTriggerType(trigger: FeedingTriggerType): string {
+/** Origem da refeição. Agendadas mostram o horário do agendamento, se ele ainda existir. */
+export function formatTriggerType(
+  trigger: FeedingTriggerType,
+  schedule?: FeedingEventSchedule | null,
+): string {
   switch (trigger) {
     case 'manual':
       return historyStrings.triggerType.manual;
     case 'scheduled':
-      return historyStrings.triggerType.scheduled;
+      return schedule?.scheduled_time
+        ? historyStrings.triggerType.scheduledAt(schedule.scheduled_time.slice(0, 5))
+        : historyStrings.triggerType.scheduled;
     case 'remote':
       return historyStrings.triggerType.remote;
     default:

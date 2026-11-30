@@ -56,10 +56,17 @@ export type FeedingTriggerType = 'manual' | 'scheduled' | 'remote' | string;
 /** Status de uma alimentação (spec 004). `string` cobre valores futuros da API. */
 export type FeedingEventStatus = 'pending' | 'success' | 'failed' | 'timeout' | string;
 
+/** Agendamento resumido que a API manda junto de cada evento (spec 009). */
+export interface FeedingEventSchedule {
+  id: ID;
+  scheduled_time: string;
+}
+
 export interface FeedingEvent {
   id: ID;
   device_id: ID;
   schedule_id: ID | null;
+  schedule?: FeedingEventSchedule | null;
   trigger_type: FeedingTriggerType;
   portion_grams: number;
   status: FeedingEventStatus;

@@ -52,7 +52,8 @@ export function useDeviceDetail(deviceId: ID) {
         const [device, telemetry, feedingHistory] = await Promise.all([
           deviceService.show(deviceId),
           telemetryService.latest(deviceId).catch(() => null),
-          feedingService.history(deviceId, 1, 1).catch(() => null),
+          // REQ-HIST-08: "Última alimentação" é a refeição concluída mais recente.
+          feedingService.history(deviceId, 1, 1, 'success').catch(() => null),
         ]);
 
         if (cancelled) return;

@@ -22,7 +22,7 @@ export function FeedingEventCard({ event }: FeedingEventCardProps) {
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-zinc-900">
-            {formatTriggerType(event.trigger_type)} ·{' '}
+            {formatTriggerType(event.trigger_type, event.schedule)} ·{' '}
             {historyStrings.portion(event.portion_grams)}
           </p>
           <p className="mt-0.5 flex items-center gap-1 text-xs text-zinc-500">

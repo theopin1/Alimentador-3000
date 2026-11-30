@@ -11,6 +11,7 @@ export const historyStrings = {
   triggerType: {
     manual: 'Manual',
     scheduled: 'Agendada',
+    scheduledAt: (time: string) => `Agendada · ${time}`,
     remote: 'Remota',
     default: 'Liberação',
   },
