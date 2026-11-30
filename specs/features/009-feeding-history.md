@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **approved** (30/11/2026) |
+| Status | **implemented** na branch `refactor` (aguardando merge na `main` e o teste na placa) |
 | Área (prefixo dos IDs) | HIST |
 | Subprojeto | API, Firmware e Front |
 | Código envolvido | `Alimentador/app/Services/FeedingService.php::getEventHistory`, `FeedingEventController::index`, `routes/api.php`; `firmware/main/main.c::feeder_task`, `firmware/components/schedule`; front `hooks/useDeviceDetail.ts`, `services/feeding.service.ts`, `pages/history/components/historyUtils.ts` |
@@ -187,8 +187,32 @@ size_t feed_report_json(const feed_report_t *r, char *buf, size_t cap);     /* e
 | Q5 | "Última alimentação" deve considerar só as concluídas? | **Sim** (`status=success`). Um pedido pendente ou expirado não é uma refeição. | aprovada a recomendação |
 | Q6 | Mostrar o horário do agendamento no histórico ("Agendada · 08:00")? | **Sim.** A API já manda o agendamento junto; é uma mudança pequena que ajuda a conferir se o alimentador obedece à agenda. | aprovada a recomendação |
 
-## 11. Rastreabilidade (preencher ao implementar)
+## 11. Rastreabilidade
 
 | AC | Teste(s) |
 |---|---|
-| AC-HIST-01 … AC-HIST-14 | — |
+| AC-HIST-01 | `Alimentador/tests/Feature/Api/V1/DeviceEventIngestTest.php::test_device_records_scheduled_feeding` |
+| AC-HIST-02 | `Alimentador/tests/Feature/Api/V1/DeviceEventIngestTest.php::test_repeated_report_is_not_duplicated` |
+| AC-HIST-03 | `Alimentador/tests/Feature/Api/V1/DeviceEventIngestTest.php::test_unknown_or_foreign_schedule_is_recorded_without_schedule` |
+| AC-HIST-04 | `Alimentador/tests/Feature/Api/V1/DeviceEventIngestTest.php::test_invalid_reports_are_rejected` |
+| AC-HIST-05 | `Alimentador/tests/Feature/Api/V1/DeviceEventIngestTest.php::test_requires_device_token` |
+| AC-HIST-06 | `Alimentador/tests/Feature/Api/V1/FeedingHistoryTest.php::test_history_is_ordered_by_effective_date_with_pending_in_place` |
+| AC-HIST-07 | `Alimentador/tests/Feature/Api/V1/FeedingHistoryTest.php::test_history_can_be_filtered_by_status` |
+| AC-HIST-08 | `Alimentador/tests/Feature/Api/V1/FeedingHistoryTest.php::test_scheduled_events_include_their_schedule` |
+| AC-HIST-09 | `firmware/test/host/test_feed_report.c::test_AC_HIST_09_builds_json_in_utc`<br>`firmware/test/host/test_feed_report.c::test_AC_HIST_09_refuses_small_buffer` |
+| AC-HIST-10 | `firmware/test/host/test_feed_report.c::test_AC_HIST_10_failed_send_keeps_same_report`<br>`firmware/test/host/test_feed_report.c::test_AC_HIST_10_fifo_order` |
+| AC-HIST-11 | `firmware/test/host/test_feed_report.c::test_AC_HIST_11_full_queue_drops_oldest` |
+| AC-HIST-12 | `firmware/test/host/test_schedule.c::test_AC_HIST_12_parses_portion_with_default` |
+| AC-HIST-13 | `Alimentador-Automatico-front/src/hooks/useDeviceDetail.test.ts` › "AC-HIST-13: "Última alimentação" é a refeição concluída mais recente" |
+| AC-HIST-14 | `Alimentador-Automatico-front/src/pages/history/components/historyUtils.test.ts` › "AC-HIST-14: agendada com agendamento mostra o horário"<br>`Alimentador-Automatico-front/src/pages/history/components/historyUtils.test.ts` › "AC-HIST-14: agendada sem agendamento (apagado) mostra só "Agendada"" |
+
+Os testes da API rodam no SQLite (padrão) e também foram rodados no PostgreSQL 16, assim como as migrations (`up → down → up`).
+
+Integração no firmware (`main.c`, sem teste automático, coberta pelo checklist):
+- REQ-HIST-01: depois de `dispense()` por agendamento, `feed_report_push` com agendamento, porção e `time(NULL)`.
+- REQ-HIST-02: `send_pending_feed_report` a cada 5 s; só faz `pop` com 200, 201 ou 422.
+
+### Checklist manual na placa (pendente)
+- [ ] Agendar para daqui a 2 min e ver no histórico a refeição "Agendada · HH:MM", com status "Concluída".
+- [ ] Desligar o Wi‑Fi antes do horário, religar depois e ver o registro aparecer, uma vez só.
+- [ ] Rodar `php artisan migrate` no PostgreSQL de produção.
