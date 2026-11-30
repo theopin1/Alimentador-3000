@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **approved** (30/11/2026) |
+| Status | **implemented** na branch `refactor` (aguardando merge na `main` e o teste na placa) |
 | Área (prefixo dos IDs) | FEED |
 | Subprojeto | API, Firmware e Front |
 | Código envolvido | `Alimentador/app/Http/Controllers/Api/V1/FeedingEventController.php::feed`, `Alimentador/app/Services/FeedingService.php::triggerManualFeed`, migration `create_feeding_events_table`; `firmware/main/main.c::feeder_task`; front `hooks/useManualFeed.ts`, `services/feeding.service.ts`, `services/types.ts`, `pages/history/components/historyUtils.ts`, `DeviceCard.tsx`, `DeviceDetailPage.tsx` |
@@ -244,8 +244,40 @@ void command_mark_done(command_history_t *h, int32_t id);
 | Q6 | Limitar a frequência de alimentações manuais (ex.: no máximo 1 a cada X minutos) para evitar excesso de ração? | **Não nesta spec.** O 409 já impede cliques seguidos enquanto o comando está pendente. Um limite diário de porções é decisão de produto para outra spec. | aprovada a recomendação |
 | Q7 | Trocar o enum do banco por string + Enum PHP? | **Sim** (detalhe na seção 5). Também alinha o front com a API: `failed` e `timeout` em vez de `failure`. | aprovada a recomendação |
 
-## 11. Rastreabilidade (preencher ao implementar)
+## 11. Rastreabilidade
 
 | AC | Teste(s) |
 |---|---|
-| AC-FEED-01 … AC-FEED-22 | — |
+| AC-FEED-01 | `Alimentador/tests/Feature/Api/V1/ManualFeedTest.php::test_feed_creates_pending_command` |
+| AC-FEED-02 | `Alimentador/tests/Feature/Api/V1/ManualFeedTest.php::test_feed_uses_default_portion` |
+| AC-FEED-03 | `Alimentador/tests/Feature/Api/V1/ManualFeedTest.php::test_feed_is_refused_while_a_command_is_pending` |
+| AC-FEED-04 | `Alimentador/tests/Feature/Api/V1/ManualFeedTest.php::test_expired_pending_command_becomes_timeout_and_new_one_is_created` |
+| AC-FEED-05 | `Alimentador/tests/Feature/Api/V1/ManualFeedTest.php::test_only_owner_can_feed` |
+| AC-FEED-06 | `Alimentador/tests/Feature/Api/V1/ManualFeedTest.php::test_portion_must_be_between_10_and_500` |
+| AC-FEED-07 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_device_receives_its_pending_command` |
+| AC-FEED-08 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_device_does_not_see_other_device_commands` |
+| AC-FEED-09 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_expired_command_is_not_delivered_and_becomes_timeout` |
+| AC-FEED-10 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_success_result_completes_the_command` |
+| AC-FEED-11 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_failed_result_is_recorded` |
+| AC-FEED-12 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_device_cannot_report_result_of_other_device_command` |
+| AC-FEED-13 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_result_for_finished_command_is_conflict` |
+| AC-FEED-14 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_result_status_must_be_success_or_failed` |
+| AC-FEED-15 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_command_routes_require_device_token` |
+| AC-FEED-16 | `firmware/test/host/test_command.c::test_AC_FEED_16_parses_feed_command` |
+| AC-FEED-17 | `firmware/test/host/test_command.c::test_AC_FEED_17_nothing_to_execute_on_empty_or_invalid` |
+| AC-FEED-18 | `firmware/test/host/test_command.c::test_AC_FEED_18_same_command_is_not_executed_twice`<br>`firmware/test/host/test_command.c::test_AC_FEED_18_history_keeps_last_ids` |
+| AC-FEED-19 | `firmware/test/host/test_command.c::test_AC_FEED_19_next_command_is_executed` |
+| AC-FEED-20 | `Alimentador-Automatico-front/src/hooks/useManualFeed.test.ts` › "AC-FEED-20: 202 vira resultado "sent" com o evento pendente"<br>`Alimentador-Automatico-front/src/pages/devices/components/DeviceCard.test.tsx` › "AC-FEED-20: avisa que o comando foi enviado, não que a comida foi liberada" |
+| AC-FEED-21 | `Alimentador-Automatico-front/src/hooks/useManualFeed.test.ts` › "AC-FEED-21: 409 vira resultado "alreadyPending" com a mensagem da API"<br>`Alimentador-Automatico-front/src/pages/devices/components/DeviceCard.test.tsx` › "AC-FEED-21: com 409, mostra a mensagem da API como aviso" |
+| AC-FEED-22 | `Alimentador-Automatico-front/src/pages/history/components/historyUtils.test.ts` › "AC-FEED-22: %s aparece como "%s"" |
+
+Integração no firmware (`main.c`, sem teste automático, coberta pelo checklist):
+- REQ-FEED-08: `check_manual_command` na `feeder_task`, a cada 5 s.
+- REQ-FEED-09: `command_already_done` antes de `dispense`; só reconfirma.
+- REQ-FEED-10: a `feeder_task` não espera mais o NTP.
+
+### Checklist manual na placa (pendente)
+- [ ] Clicar "Liberar agora" e ver o servo abrir em até ~5 s e o histórico mudar para "Concluída".
+- [ ] Clicar de novo antes de o alimentador executar e ver o aviso "Já existe uma alimentação aguardando o alimentador."
+- [ ] Desligar a placa, clicar e ver "Não respondeu" no histórico depois de 2 minutos.
+- [ ] Rodar `php artisan migrate` no PostgreSQL de produção (testado em PostgreSQL 16 local).
