@@ -24,6 +24,7 @@
 #include "sdkconfig.h"
 #include "schedule.h"
 #include "command.h"
+#include "feed_report.h"
 
 /* Wi-Fi: credenciais recebidas pelo app ESP-Touch (SmartConfig) e salvas na NVS */
 /* Modo de teste: se existir main/wifi_dev.h (veja wifi_dev.h.example),
@@ -53,6 +54,7 @@ static volatile bool g_time_synced = false;
 #define SCHEDULE_API_URL CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/schedules"
 #define API_URL          CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/telemetry"
 #define COMMANDS_API_URL CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/commands"
+#define EVENTS_API_URL   CONFIG_ALIMENTADOR_API_BASE_URL "/api/v1/ingest/events"
 #define TOKEN            CONFIG_ALIMENTADOR_DEVICE_TOKEN
 
 #define RESERVOIR_HEIGHT_CM 30.0f
@@ -487,7 +489,8 @@ static void feeder_state_save(void) {
     }
 }
 
-static bool should_feed_now(void) {
+/* Se um agendamento deve disparar agora, retorna true e o agendamento em *fired. */
+static bool should_feed_now(schedule_t *fired) {
     time_t now;
     struct tm t;
     time(&now);
@@ -498,6 +501,13 @@ static bool should_feed_now(void) {
     if (fire) {
         ESP_LOGI(TAG, "Agendamento %ld disparado", (long)fired_id);
         feeder_state_save();
+        *fired = (schedule_t){ .id = fired_id, .portion_grams = SCHEDULE_DEFAULT_PORTION_GRAMS };
+        for (size_t i = 0; i < g_schedules.count; i++) {
+            if (g_schedules.items[i].id == fired_id) {
+                *fired = g_schedules.items[i];
+                break;
+            }
+        }
     }
     return fire;
 }
@@ -594,6 +604,36 @@ static void check_manual_command(void) {
     }
 }
 
+/* Spec 009: refeições agendadas ainda não registradas na API (só RAM, Q1). */
+static feed_report_queue_t g_feed_reports;
+
+/* Envia o registro mais antigo da fila. Só remove depois de a API confirmar
+ * (201 novo, 200 repetido) ou recusar de vez (422: inválido, não adianta reenviar). */
+static void send_pending_feed_report(void) {
+    feed_report_t report;
+    if (!feed_report_peek(&g_feed_reports, &report)) {
+        return;
+    }
+
+    char body[FEED_REPORT_JSON_MAX];
+    if (feed_report_json(&report, body, sizeof(body)) == 0) {
+        ESP_LOGE(TAG, "Registro de refeição não coube no buffer; descartado");
+        feed_report_pop(&g_feed_reports);
+        return;
+    }
+
+    int status = http_post_json(EVENTS_API_URL, body);
+    if (status == 200 || status == 201 || status == 422) {
+        if (status == 422) {
+            ESP_LOGW(TAG, "API recusou o registro de refeição: %s", body);
+        }
+        feed_report_pop(&g_feed_reports);
+    } else {
+        ESP_LOGW(TAG, "Falha ao registrar refeição (HTTP %d); %u na fila",
+                 status, (unsigned)g_feed_reports.count);
+    }
+}
+
 /* ---------- Feeder Task ---------- */
 
 void feeder_task(void *pvParameter) {
@@ -622,10 +662,19 @@ void feeder_task(void *pvParameter) {
 
             check_manual_command();   /* REQ-FEED-08 */
 
-            if (should_feed_now()) {
+            schedule_t fired;
+            if (should_feed_now(&fired)) {
                 ESP_LOGI(TAG, "Horário bateu! Alimentando...");
                 dispense();
+                feed_report_t report = {
+                    .schedule_id   = fired.id,
+                    .portion_grams = fired.portion_grams,
+                    .executed_at   = time(NULL),
+                };
+                feed_report_push(&g_feed_reports, &report);   /* REQ-HIST-01 */
             }
+
+            send_pending_feed_report();   /* REQ-HIST-02: um por ciclo */
         }
     }
 }
