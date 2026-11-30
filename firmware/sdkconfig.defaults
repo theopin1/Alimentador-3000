@@ -1,0 +1,2 @@
+# Spec 008 (REQ-SEN-08): app de 1500 KB em vez de 1 MB; a NVS fica no mesmo endereço.
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y

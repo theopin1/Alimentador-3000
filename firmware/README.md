@@ -40,6 +40,10 @@ docker run --rm -v "$PWD":/src:ro espressif/idf:v5.5.4 bash /src/test/host/run.s
 - **Uso normal:** na primeira vez, o dispositivo entra em modo de configuração e recebe a rede pelo app ESP-Touch (SmartConfig). Para apagar a rede salva, segure o botão BOOT por 3 s com a placa ligada.
 - **Testes locais:** copie `main/wifi_dev.h.example` para `main/wifi_dev.h` e preencha. Esse arquivo é ignorado pelo git.
 
+## Partição da flash
+
+O firmware usa a tabela **"Single factory app (large), no OTA"** (app de 1500 KB), definida em `sdkconfig.defaults` (spec 008). Quem já tinha um `sdkconfig` local precisa mudar no `idf.py menuconfig`: *Partition Table → Partition Table → Single factory app (large), no OTA*. A NVS fica no mesmo endereço, então o Wi‑Fi salvo e o estado dos disparos continuam na placa depois do `idf.py flash`.
+
 ## Build
 
 ```sh

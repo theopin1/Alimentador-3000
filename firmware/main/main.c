@@ -26,6 +26,7 @@
 #include "command.h"
 #include "feed_report.h"
 #include "telemetry.h"
+#include "sensors.h"
 
 /* Wi-Fi: credenciais recebidas pelo app ESP-Touch (SmartConfig) e salvas na NVS */
 /* Modo de teste: se existir main/wifi_dev.h (veja wifi_dev.h.example),
@@ -309,40 +310,52 @@ float hcsr04_read_cm(void) {
 
 /* ---------- DHT11 ---------- */
 
+/* Espera a linha do DHT11 sair do nível `level`, por no máximo `limit_us`.
+ * Devolve quanto tempo ela ficou nesse nível, ou -1 se estourou (REQ-SEN-07). */
+static int dht11_wait_while(int level, int limit_us) {
+    int64_t start = esp_timer_get_time();
+    while (gpio_get_level(DHT_PIN) == level) {
+        if (esp_timer_get_time() - start > limit_us) return -1;
+    }
+    return (int)(esp_timer_get_time() - start);
+}
+
+static portMUX_TYPE s_dht_mux = portMUX_INITIALIZER_UNLOCKED;
+
+/* Spec 008: captura os 40 pulsos com as interrupções desligadas (~4 ms, REQ-SEN-03)
+ * e decodifica depois, fora da seção crítica. */
 esp_err_t dht11_read(float *temperature, float *humidity) {
-    uint8_t data[5] = {0};
+    uint16_t high_us[40];
+    bool ok = true;
 
     gpio_set_direction(DHT_PIN, GPIO_MODE_OUTPUT);
     gpio_set_level(DHT_PIN, 0);
-    vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelay(pdMS_TO_TICKS(20));            /* pedido: nível baixo por >= 18 ms */
+
+    portENTER_CRITICAL(&s_dht_mux);
     gpio_set_level(DHT_PIN, 1);
     ets_delay_us(30);
     gpio_set_direction(DHT_PIN, GPIO_MODE_INPUT);
 
-    int timeout = 0;
-    while (gpio_get_level(DHT_PIN) == 1) { ets_delay_us(1); if (++timeout > 100) return ESP_FAIL; }
-    while (gpio_get_level(DHT_PIN) == 0) { ets_delay_us(1); if (++timeout > 100) return ESP_FAIL; }
-    while (gpio_get_level(DHT_PIN) == 1) { ets_delay_us(1); if (++timeout > 100) return ESP_FAIL; }
-
-    for (int i = 0; i < 40; i++) {
-        timeout = 0;
-        while (gpio_get_level(DHT_PIN) == 0) { ets_delay_us(1); if (++timeout > 100) return ESP_FAIL; }
-
-        ets_delay_us(35);
-        data[i / 8] <<= 1;
-        if (gpio_get_level(DHT_PIN) == 1) {
-            data[i / 8] |= 1;
-            while (gpio_get_level(DHT_PIN) == 1) { ets_delay_us(1); if (++timeout > 100) return ESP_FAIL; }
+    /* Resposta do sensor: ~20-40 µs alto, 80 µs baixo, 80 µs alto; cada uma com seu limite. */
+    if (dht11_wait_while(1, 100) < 0 || dht11_wait_while(0, 120) < 0 || dht11_wait_while(1, 120) < 0) {
+        ok = false;
+    }
+    for (int i = 0; ok && i < 40; i++) {
+        int high;
+        if (dht11_wait_while(0, 100) < 0 || (high = dht11_wait_while(1, 120)) < 0) {
+            ok = false;
+        } else {
+            high_us[i] = (uint16_t)high;
         }
     }
+    portEXIT_CRITICAL(&s_dht_mux);
 
-    if (data[4] != ((data[0] + data[1] + data[2] + data[3]) & 0xFF))
-        return ESP_FAIL;
+    if (!ok) return ESP_ERR_TIMEOUT;
 
-    *humidity    = data[0];
-    *temperature = data[2];
-
-    return ESP_OK;
+    uint8_t data[5];
+    sensors_dht11_bytes_from_pulses(high_us, data);
+    return sensors_dht11_decode(data, temperature, humidity) ? ESP_OK : ESP_ERR_INVALID_CRC;
 }
 
 /* ---------- Servo ---------- */
@@ -649,11 +662,18 @@ void telemetry_task(void *pvParameter) {
         telemetry_sample_t sample = { 0 };
 
         /* REQ-TEL-02: cada sensor que falhar vai como null, sem descartar os outros. */
-        float distance = hcsr04_read_cm();
-        sample.has_distance = distance >= 0;
+        /* REQ-SEN-01/02: 5 medições, com 60 ms entre elas, e a mediana das válidas. */
+        float samples[SENSORS_ULTRASONIC_SAMPLES];
+        for (int i = 0; i < SENSORS_ULTRASONIC_SAMPLES; i++) {
+            samples[i] = hcsr04_read_cm();
+            vTaskDelay(pdMS_TO_TICKS(60));
+        }
+        float distance = -1.0f;
+        sample.has_distance = sensors_distance_median(samples, SENSORS_ULTRASONIC_SAMPLES, &distance);
         sample.distance_cm = distance;
         if (!sample.has_distance) {
-            ESP_LOGW(TAG, "HC-SR04: sem eco; nível vai como null");
+            ESP_LOGW(TAG, "HC-SR04: menos de %d medições válidas; nível vai como null",
+                     SENSORS_ULTRASONIC_MIN_VALID);
         } else if (distance > RESERVOIR_HEIGHT_CM) {
             ESP_LOGW(TAG, "HC-SR04: %.1f cm é mais que a altura (%.1f cm); nível 0%%",
                      distance, RESERVOIR_HEIGHT_CM);
