@@ -57,3 +57,12 @@ add_executable(test_telemetry test_telemetry.c)
 target_link_libraries(test_telemetry PRIVATE telemetry unity)
 target_compile_options(test_telemetry PRIVATE -Wall -Wextra -Werror)
 add_test(NAME telemetry COMMAND test_telemetry)
+
+add_library(sensors STATIC ${COMPONENTS_DIR}/sensors/sensors.c)
+target_include_directories(sensors PUBLIC ${COMPONENTS_DIR}/sensors/include)
+target_compile_options(sensors PRIVATE -Wall -Wextra -Werror)
+
+add_executable(test_sensors test_sensors.c)
+target_link_libraries(test_sensors PRIVATE sensors unity)
+target_compile_options(test_sensors PRIVATE -Wall -Wextra -Werror)
+add_test(NAME sensors COMMAND test_sensors)
