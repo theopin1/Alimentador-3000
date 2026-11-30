@@ -23,6 +23,18 @@ final class FeedingService
             ->get();
     }
 
+    /**
+     * Agendamentos que o firmware precisa: só os ativos e só os campos usados (spec 007, AC-FWS-17).
+     */
+    public function listActiveSchedulesForDevice(Device $device): Collection
+    {
+        return $device->feedingSchedules()
+            ->where('is_active', true)
+            ->orderBy('scheduled_time')
+            ->limit(self::MAX_SCHEDULES_PER_DEVICE)
+            ->get(['id', 'scheduled_time', 'portion_grams', 'days_of_week', 'is_active']);
+    }
+
     public function createSchedule(Device $device, array $data): FeedingSchedule
     {
         $schedule = $device->feedingSchedules()->create([

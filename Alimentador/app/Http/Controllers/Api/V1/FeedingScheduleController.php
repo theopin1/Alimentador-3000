@@ -21,7 +21,7 @@ final class FeedingScheduleController extends Controller
     {
         $device = $request->get('authenticated_device');
 
-        $schedules = $this->feedingService->listSchedules($device);
+        $schedules = $this->feedingService->listActiveSchedulesForDevice($device);
 
         return response()->json([
             'schedules' => $schedules,

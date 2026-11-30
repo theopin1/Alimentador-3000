@@ -148,6 +148,13 @@ Verificado em `firmware/main/main.c`.
   - **When** a placa reinicia e a decisão é avaliada às 08:00:40 com o estado restaurado
   - **Then** nada é disparado
 
+**Payload da API para o dispositivo (Q6)**
+- **AC-FWS-17** (REQ-FWS-07)
+  - **Given** um dispositivo com 2 agendamentos ativos e 1 inativo
+  - **When** ele chama `GET /api/v1/ingest/schedules` com o seu `X-Device-Token`
+  - **Then** recebe HTTP 200 só com os 2 ativos, cada um só com `id`, `scheduled_time`, `portion_grams`, `days_of_week` e `is_active`
+  - **And** a rota do usuário `GET /api/v1/devices/{id}/schedules` continua devolvendo os 3, no formato atual
+
 ## 5. Contrato
 
 ### API → firmware (`GET /api/v1/ingest/schedules`)
