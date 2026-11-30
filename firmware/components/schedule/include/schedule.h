@@ -13,8 +13,10 @@
 extern "C" {
 #endif
 
-#define SCHEDULE_MAX            10
-#define SCHEDULE_RESPONSE_MAX   1024   /* tamanho do buffer da resposta HTTP, com o '\0' */
+#define SCHEDULE_MAX            20     /* igual ao limite da API por dispositivo */
+/* Buffer da resposta HTTP, com o '\0'. 20 agendamentos no formato completo
+ * da API ocupam ~4,1 KB; a folga cobre ids e datas maiores. */
+#define SCHEDULE_RESPONSE_MAX   6144
 #define SCHEDULE_FIRE_WINDOW_S  120    /* Q1: dispara até 2 min depois do horário */
 #define SCHEDULE_MIN_VALID_YEAR 2024   /* antes disso o relógio não foi sincronizado */
 

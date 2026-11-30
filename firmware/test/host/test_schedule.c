@@ -80,28 +80,6 @@ static void test_char_fires_on_scheduled_minute(void)
     TEST_ASSERT_EQUAL_INT32(1, id);
 }
 
-static void test_char_parse_loads_only_active(void)
-{
-    const char *json = "{\"schedules\":["
-        "{\"id\":1,\"scheduled_time\":\"08:00:00\",\"days_of_week\":[1],\"is_active\":true},"
-        "{\"id\":2,\"scheduled_time\":\"12:30:00\",\"days_of_week\":[1],\"is_active\":false}]}";
-    schedule_list_t list = {0};
-    TEST_ASSERT_TRUE(schedule_parse_json(json, strlen(json), &list));
-    TEST_ASSERT_EQUAL_size_t(1, list.count);
-    TEST_ASSERT_EQUAL_UINT8(8, list.items[0].hour);
-}
-
-/* P1: com 5 agendamentos a resposta não cabe no buffer, é cortada e o parse falha. */
-static void test_char_P1_five_schedules_overflow_buffer(void)
-{
-    static char payload[8192];
-    size_t len = api_payload(payload, sizeof payload, 5);
-    TEST_ASSERT_GREATER_THAN_size_t(SCHEDULE_RESPONSE_MAX - 1, len);
-
-    schedule_list_t list = {0};
-    TEST_ASSERT_FALSE(schedule_parse_json(payload, SCHEDULE_RESPONSE_MAX - 1, &list));
-}
-
 /* ---------- AC-FWS-01: relógio ---------- */
 
 /* AC-FWS-01 */
@@ -230,12 +208,86 @@ static void test_AC_FWS_09_pending_different_times_fire_separately(void)
     TEST_ASSERT_EQUAL_INT(2, count_fires(&list, MON, 8 * 3600 + 70, 8 * 3600 + 80, 5, &st));
 }
 
+/* ---------- AC-FWS-11 a 15: parse da resposta da API ---------- */
+
+/* AC-FWS-11 */
+static void test_AC_FWS_11_parses_20_schedules_in_current_api_format(void)
+{
+    static char payload[8192];
+    size_t len = api_payload(payload, sizeof payload, 20);
+    TEST_ASSERT_LESS_THAN_size_t(SCHEDULE_RESPONSE_MAX, len);   /* cabe no buffer HTTP */
+
+    schedule_list_t list = {0};
+    TEST_ASSERT_TRUE(schedule_parse_json(payload, len, &list));
+    TEST_ASSERT_EQUAL_size_t(20, list.count);
+    TEST_ASSERT_EQUAL_INT32(20, list.items[19].id);
+}
+
+/* AC-FWS-12 */
+static void test_AC_FWS_12_ignores_inactive(void)
+{
+    const char *json = "{\"schedules\":["
+        "{\"id\":1,\"scheduled_time\":\"08:00:00\",\"days_of_week\":[1],\"is_active\":true},"
+        "{\"id\":2,\"scheduled_time\":\"12:30:00\",\"days_of_week\":[1],\"is_active\":false},"
+        "{\"id\":3,\"scheduled_time\":\"18:15\",\"days_of_week\":[6,7],\"is_active\":true}]}";
+    schedule_list_t list = {0};
+    TEST_ASSERT_TRUE(schedule_parse_json(json, strlen(json), &list));
+    TEST_ASSERT_EQUAL_size_t(2, list.count);
+    TEST_ASSERT_EQUAL_INT32(1, list.items[0].id);
+    TEST_ASSERT_EQUAL_INT32(3, list.items[1].id);
+    TEST_ASSERT_EQUAL_UINT8(18, list.items[1].hour);
+    TEST_ASSERT_EQUAL_UINT8(15, list.items[1].minute);
+    TEST_ASSERT_EQUAL_HEX8(ONLY(SAT) | ONLY(SUN), list.items[1].days_mask);
+}
+
+/* AC-FWS-13 */
+static void test_AC_FWS_13_skips_malformed_entries_keeps_valid(void)
+{
+    const char *json = "{\"schedules\":["
+        "{\"id\":1,\"scheduled_time\":\"abc\",\"days_of_week\":[1],\"is_active\":true},"
+        "{\"id\":2,\"scheduled_time\":\"25:00\",\"days_of_week\":[1],\"is_active\":true},"
+        "{\"id\":3,\"scheduled_time\":\"08:60\",\"days_of_week\":[1],\"is_active\":true},"
+        "{\"id\":4,\"scheduled_time\":\"08:00\",\"days_of_week\":[0,8],\"is_active\":true},"
+        "{\"id\":5,\"scheduled_time\":\"08:00\",\"days_of_week\":[],\"is_active\":true},"
+        "{\"id\":6,\"scheduled_time\":\"08:00\",\"is_active\":true},"
+        "{\"scheduled_time\":\"08:00\",\"days_of_week\":[1],\"is_active\":true},"
+        "{\"id\":7,\"scheduled_time\":\"07:45:00\",\"days_of_week\":[1,2],\"is_active\":true}]}";
+    schedule_list_t list = {0};
+    TEST_ASSERT_TRUE(schedule_parse_json(json, strlen(json), &list));
+    TEST_ASSERT_EQUAL_size_t(1, list.count);
+    TEST_ASSERT_EQUAL_INT32(7, list.items[0].id);
+}
+
+/* AC-FWS-14 */
+static void test_AC_FWS_14_keeps_previous_list_on_bad_response(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS), sched(2, 9, 0, ALL_DAYS) }, .count = 2 };
+    const char *bad[] = { "{\"schedules\":[{\"id\":1", "{\"data\":[]}", "" };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        TEST_ASSERT_FALSE(schedule_parse_json(bad[i], strlen(bad[i]), &list));
+        TEST_ASSERT_EQUAL_size_t(2, list.count);
+        TEST_ASSERT_EQUAL_INT32(2, list.items[1].id);
+    }
+}
+
+/* AC-FWS-15 */
+static void test_AC_FWS_15_empty_list_clears(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS), sched(2, 9, 0, ALL_DAYS) }, .count = 2 };
+    const char *json = "{\"schedules\":[]}";
+    TEST_ASSERT_TRUE(schedule_parse_json(json, strlen(json), &list));
+    TEST_ASSERT_EQUAL_size_t(0, list.count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_char_fires_on_scheduled_minute);
-    RUN_TEST(test_char_parse_loads_only_active);
-    RUN_TEST(test_char_P1_five_schedules_overflow_buffer);
+    RUN_TEST(test_AC_FWS_11_parses_20_schedules_in_current_api_format);
+    RUN_TEST(test_AC_FWS_12_ignores_inactive);
+    RUN_TEST(test_AC_FWS_13_skips_malformed_entries_keeps_valid);
+    RUN_TEST(test_AC_FWS_14_keeps_previous_list_on_bad_response);
+    RUN_TEST(test_AC_FWS_15_empty_list_clears);
     RUN_TEST(test_AC_FWS_01_no_fire_when_clock_not_synced);
     RUN_TEST(test_AC_FWS_01_no_fire_when_year_before_2024);
     RUN_TEST(test_AC_FWS_02_fires_from_scheduled_time_until_window_end);

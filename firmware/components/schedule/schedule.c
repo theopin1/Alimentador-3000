@@ -11,50 +11,90 @@ static int api_day_from_tm(const struct tm *t)
     return (t->tm_wday == 0) ? 7 : t->tm_wday;
 }
 
+/* Aceita "HH:MM" ou "HH:MM:SS", com hora 0-23 e minuto 0-59. */
+static bool parse_time(const char *str, uint8_t *hour, uint8_t *minute)
+{
+    int h = -1, m = -1, sec = 0, consumed = 0;
+    if (sscanf(str, "%2d:%2d%n", &h, &m, &consumed) != 2) {
+        return false;
+    }
+    if (str[consumed] == ':') {
+        int more = 0;
+        if (sscanf(str + consumed, ":%2d%n", &sec, &more) != 1) {
+            return false;
+        }
+        consumed += more;
+    }
+    if (str[consumed] != '\0' || h < 0 || h > 23 || m < 0 || m > 59 || sec < 0 || sec > 59) {
+        return false;
+    }
+    *hour = (uint8_t)h;
+    *minute = (uint8_t)m;
+    return true;
+}
+
+/* Converte [1..7] em máscara de bits. Qualquer valor fora do intervalo invalida a lista. */
+static bool parse_days(const cJSON *days, uint8_t *mask)
+{
+    if (!cJSON_IsArray(days)) {
+        return false;
+    }
+    uint8_t result = 0;
+    const cJSON *day;
+    cJSON_ArrayForEach(day, days) {
+        if (!cJSON_IsNumber(day) || day->valueint < 1 || day->valueint > 7) {
+            return false;
+        }
+        result |= (uint8_t)(1u << (day->valueint - 1));
+    }
+    *mask = result;
+    return result != 0;
+}
+
+/* REQ-FWS-08: um item inválido é descartado sem afetar os outros. */
+static bool parse_item(const cJSON *item, schedule_t *out)
+{
+    const cJSON *id = cJSON_GetObjectItem(item, "id");
+    const cJSON *time_str = cJSON_GetObjectItem(item, "scheduled_time");
+
+    if (!cJSON_IsTrue(cJSON_GetObjectItem(item, "is_active"))) {
+        return false;
+    }
+    if (!cJSON_IsNumber(id) || id->valueint <= 0 || !cJSON_IsString(time_str)) {
+        return false;
+    }
+
+    schedule_t s = { .id = (int32_t)id->valueint };
+    if (!parse_time(time_str->valuestring, &s.hour, &s.minute) ||
+        !parse_days(cJSON_GetObjectItem(item, "days_of_week"), &s.days_mask)) {
+        return false;
+    }
+    *out = s;
+    return true;
+}
+
 bool schedule_parse_json(const char *json, size_t len, schedule_list_t *out)
 {
     cJSON *root = cJSON_ParseWithLength(json, len);
     if (!root) {
-        return false;
+        return false;   /* REQ-FWS-06: mantém a lista anterior */
     }
 
-    cJSON *arr = cJSON_GetObjectItem(root, "schedules");
+    const cJSON *arr = cJSON_GetObjectItem(root, "schedules");
     if (!cJSON_IsArray(arr)) {
         cJSON_Delete(root);
         return false;
     }
 
     schedule_list_t list = {0};
-    cJSON *item;
+    const cJSON *item;
     cJSON_ArrayForEach(item, arr) {
         if (list.count >= SCHEDULE_MAX) {
             break;
         }
-        if (!cJSON_IsTrue(cJSON_GetObjectItem(item, "is_active"))) {
-            continue;
+        if (parse_item(item, &list.items[list.count])) {
+            list.count++;
         }
-        cJSON *time_str = cJSON_GetObjectItem(item, "scheduled_time");
-        if (!cJSON_IsString(time_str)) {
-            continue;
-        }
-
-        schedule_t *s = &list.items[list.count];
-        int hour = 0, minute = 0;
-        sscanf(time_str->valuestring, "%d:%d", &hour, &minute);
-        s->hour = (uint8_t)hour;
-        s->minute = (uint8_t)minute;
-
-        cJSON *id = cJSON_GetObjectItem(item, "id");
-        s->id = cJSON_IsNumber(id) ? (int32_t)id->valueint : 0;
-
-        s->days_mask = 0;
-        cJSON *day;
-        cJSON_ArrayForEach(day, cJSON_GetObjectItem(item, "days_of_week")) {
-            if (day->valueint >= 1 && day->valueint <= 7) {
-                s->days_mask |= (uint8_t)(1u << (day->valueint - 1));
-            }
-        }
-        list.count++;
     }
 
     cJSON_Delete(root);
