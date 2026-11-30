@@ -123,14 +123,6 @@ static void test_AC_FWS_01_no_fire_when_year_before_2024(void)
     TEST_ASSERT_FALSE(feeder_should_fire(&list, &now, true, &st, NULL));
 }
 
-/* P3: 08:00 e 08:01 se anulam; só um disparo. */
-static void test_char_P3_adjacent_schedules_fire_once(void)
-{
-    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS), sched(2, 8, 1, ALL_DAYS) }, .count = 2 };
-    feeder_state_t st = {0};
-    TEST_ASSERT_EQUAL_INT(1, count_fires(&list, MON, 7 * 3600 + 59 * 60 + 30, 8 * 3600 + 3 * 60, 5, &st));
-}
-
 /* ---------- AC-FWS-02 a 05: janela de disparo ---------- */
 
 static bool fires_at(const schedule_list_t *list, struct tm now)
@@ -169,6 +161,75 @@ static void test_AC_FWS_05_never_fires_before_scheduled_time(void)
     TEST_ASSERT_FALSE(fires_at(&list, at(MON, 7, 59, 30)));
 }
 
+/* ---------- AC-FWS-06 a 10: no máximo uma vez por dia ---------- */
+
+/* AC-FWS-06 */
+static void test_AC_FWS_06_same_schedule_does_not_fire_twice_in_window(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS) }, .count = 1 };
+    feeder_state_t st = {0};
+    struct tm t0 = at(MON, 8, 0, 5), t1 = at(MON, 8, 0, 10), t2 = at(MON, 8, 0, 40), t3 = at(MON, 8, 1, 30);
+    TEST_ASSERT_TRUE(feeder_should_fire(&list, &t0, true, &st, NULL));
+    TEST_ASSERT_FALSE(feeder_should_fire(&list, &t1, true, &st, NULL));
+    TEST_ASSERT_FALSE(feeder_should_fire(&list, &t2, true, &st, NULL));
+    TEST_ASSERT_FALSE(feeder_should_fire(&list, &t3, true, &st, NULL));
+}
+
+/* AC-FWS-07 */
+static void test_AC_FWS_07_fires_again_next_day(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS) }, .count = 1 };
+    feeder_state_t st = {0};
+    struct tm yesterday = at(MON, 8, 0, 5), today = at(TUE, 8, 0, 5);
+    TEST_ASSERT_TRUE(feeder_should_fire(&list, &yesterday, true, &st, NULL));
+    TEST_ASSERT_TRUE(feeder_should_fire(&list, &today, true, &st, NULL));
+}
+
+/* AC-FWS-08 */
+static void test_AC_FWS_08_midnight_schedule(void)
+{
+    schedule_list_t list = { .items = { sched(1, 0, 0, ALL_DAYS) }, .count = 1 };
+    feeder_state_t st = {0};
+    struct tm before = at(SUN, 23, 59, 59), after = at(MON, 0, 0, 5);
+    TEST_ASSERT_FALSE(feeder_should_fire(&list, &before, true, &st, NULL));
+    TEST_ASSERT_TRUE(feeder_should_fire(&list, &after, true, &st, NULL));
+}
+
+/* AC-FWS-09 */
+static void test_AC_FWS_09_adjacent_schedules_each_fire_once(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS), sched(2, 8, 1, ALL_DAYS) }, .count = 2 };
+    feeder_state_t st = {0};
+    int32_t fired[4] = {0};
+    int n = 0;
+    for (int s = 7 * 3600 + 59 * 60 + 30; s <= 8 * 3600 + 3 * 60; s += 5) {
+        struct tm now = at_seconds(MON, s);
+        int32_t id = 0;
+        if (feeder_should_fire(&list, &now, true, &st, &id) && n < 4) {
+            fired[n++] = id;
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(2, n);
+    TEST_ASSERT_EQUAL_INT32(1, fired[0]);
+    TEST_ASSERT_EQUAL_INT32(2, fired[1]);
+}
+
+/* AC-FWS-10 */
+static void test_AC_FWS_10_same_time_schedules_actuate_once(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS), sched(2, 8, 0, ALL_DAYS) }, .count = 2 };
+    feeder_state_t st = {0};
+    TEST_ASSERT_EQUAL_INT(1, count_fires(&list, MON, 8 * 3600, 8 * 3600 + 3 * 60, 5, &st));
+}
+
+/* Dois agendamentos diferentes pendentes ao mesmo tempo (ex.: placa ocupada) não viram uma refeição só. */
+static void test_AC_FWS_09_pending_different_times_fire_separately(void)
+{
+    schedule_list_t list = { .items = { sched(1, 8, 0, ALL_DAYS), sched(2, 8, 1, ALL_DAYS) }, .count = 2 };
+    feeder_state_t st = {0};
+    TEST_ASSERT_EQUAL_INT(2, count_fires(&list, MON, 8 * 3600 + 70, 8 * 3600 + 80, 5, &st));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -177,10 +238,15 @@ int main(void)
     RUN_TEST(test_char_P1_five_schedules_overflow_buffer);
     RUN_TEST(test_AC_FWS_01_no_fire_when_clock_not_synced);
     RUN_TEST(test_AC_FWS_01_no_fire_when_year_before_2024);
-    RUN_TEST(test_char_P3_adjacent_schedules_fire_once);
     RUN_TEST(test_AC_FWS_02_fires_from_scheduled_time_until_window_end);
     RUN_TEST(test_AC_FWS_03_no_fire_after_window);
     RUN_TEST(test_AC_FWS_04_no_fire_on_other_weekday);
     RUN_TEST(test_AC_FWS_05_never_fires_before_scheduled_time);
+    RUN_TEST(test_AC_FWS_06_same_schedule_does_not_fire_twice_in_window);
+    RUN_TEST(test_AC_FWS_07_fires_again_next_day);
+    RUN_TEST(test_AC_FWS_08_midnight_schedule);
+    RUN_TEST(test_AC_FWS_09_adjacent_schedules_each_fire_once);
+    RUN_TEST(test_AC_FWS_09_pending_different_times_fire_separately);
+    RUN_TEST(test_AC_FWS_10_same_time_schedules_actuate_once);
     return UNITY_END();
 }

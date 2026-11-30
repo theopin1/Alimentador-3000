@@ -62,6 +62,33 @@ bool schedule_parse_json(const char *json, size_t len, schedule_list_t *out)
     return true;
 }
 
+static bool in_window(const schedule_t *s, int api_day, int now_s)
+{
+    if (!(s->days_mask & (1u << (api_day - 1)))) {
+        return false;
+    }
+    /* REQ-FWS-02/05: janela [horário, horário + JANELA), nunca antes da hora. */
+    int elapsed = now_s - (s->hour * 3600 + s->minute * 60);
+    return elapsed >= 0 && elapsed < SCHEDULE_FIRE_WINDOW_S;
+}
+
+static bool already_fired(const feeder_state_t *state, int32_t id)
+{
+    for (uint8_t i = 0; i < state->fired_count; i++) {
+        if (state->fired_ids[i] == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void mark_fired(feeder_state_t *state, int32_t id)
+{
+    if (state->fired_count < FEEDER_FIRED_MAX) {
+        state->fired_ids[state->fired_count++] = id;
+    }
+}
+
 bool feeder_should_fire(const schedule_list_t *list, const struct tm *now_local,
                         bool clock_valid, feeder_state_t *state, int32_t *fired_id)
 {
@@ -70,30 +97,35 @@ bool feeder_should_fire(const schedule_list_t *list, const struct tm *now_local,
         return false;
     }
 
+    /* REQ-FWS-03: o controle de "já disparou" vale só para o dia local atual. */
+    int32_t day_key = (int32_t)(now_local->tm_year + 1900) * 1000 + now_local->tm_yday;
+    if (state->day_key != day_key) {
+        state->day_key = day_key;
+        state->fired_count = 0;
+    }
+
     int api_day = api_day_from_tm(now_local);
     int now_s = now_local->tm_hour * 3600 + now_local->tm_min * 60 + now_local->tm_sec;
 
+    /* REQ-FWS-04: o primeiro agendamento pendente dispara; os outros ficam
+     * para a próxima checagem, a não ser que tenham o mesmo horário (Q4). */
     const schedule_t *match = NULL;
-    for (size_t i = 0; i < list->count && !match; i++) {
+    for (size_t i = 0; i < list->count; i++) {
         const schedule_t *s = &list->items[i];
-        if (!(s->days_mask & (1u << (api_day - 1)))) {
+        if (!in_window(s, api_day, now_s) || already_fired(state, s->id)) {
             continue;
         }
-        /* REQ-FWS-02/05: janela [horário, horário + JANELA), nunca antes da hora. */
-        int elapsed = now_s - (s->hour * 3600 + s->minute * 60);
-        if (elapsed >= 0 && elapsed < SCHEDULE_FIRE_WINDOW_S) {
+        if (!match) {
             match = s;
+        }
+        if (s->hour == match->hour && s->minute == match->minute) {
+            mark_fired(state, s->id);
         }
     }
 
     if (!match) {
-        state->feeding_done = false;
         return false;
     }
-    if (state->feeding_done) {
-        return false;
-    }
-    state->feeding_done = true;
     if (fired_id) {
         *fired_id = match->id;
     }

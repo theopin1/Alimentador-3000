@@ -30,8 +30,14 @@ typedef struct {
     size_t     count;
 } schedule_list_t;
 
+#define FEEDER_FIRED_MAX (2 * SCHEDULE_MAX)  /* folga para a lista mudar durante o dia */
+
+/* Lembra o que já disparou no dia local atual. Estrutura simples (sem ponteiros),
+ * para poder ser gravada e restaurada da NVS como um bloco de bytes. */
 typedef struct {
-    bool feeding_done;
+    int32_t day_key;                       /* ano * 1000 + dia do ano; 0 = nenhum */
+    uint8_t fired_count;
+    int32_t fired_ids[FEEDER_FIRED_MAX];
 } feeder_state_t;
 
 /* Lê a resposta de GET /api/v1/ingest/schedules.
