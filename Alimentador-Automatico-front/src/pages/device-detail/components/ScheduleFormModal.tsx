@@ -10,6 +10,10 @@ import type {
 import { DAY_OPTIONS } from './scheduleUtils';
 import { commonStrings, deviceDetailStrings } from '../../../strings/pt-br';
 
+/** Spec 003 (REQ-SCH-06): mesmos limites da API (StoreFeedingScheduleRequest). */
+const MIN_PORTION_GRAMS = 10;
+const MAX_PORTION_GRAMS = 500;
+
 interface ScheduleFormModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -65,7 +69,11 @@ export function ScheduleFormModal({
       setError(deviceDetailStrings.scheduleForm.timeRequired);
       return;
     }
-    if (!Number.isFinite(portionValue) || portionValue <= 0) {
+    if (
+      !Number.isFinite(portionValue) ||
+      portionValue < MIN_PORTION_GRAMS ||
+      portionValue > MAX_PORTION_GRAMS
+    ) {
       setError(deviceDetailStrings.scheduleForm.invalidPortion);
       return;
     }

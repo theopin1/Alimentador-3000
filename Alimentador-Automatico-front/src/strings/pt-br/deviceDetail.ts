@@ -54,7 +54,7 @@ export const deviceDetailStrings = {
     portionLabel: 'Porção (gramas)',
     activeLabel: 'Agendamento ativo',
     timeRequired: 'Informe o horário do agendamento.',
-    invalidPortion: 'Informe uma porção válida em gramas.',
+    invalidPortion: 'Informe uma porção entre 10 e 500 g.',
     saveError: 'Não foi possível salvar o agendamento.',
     submitEdit: 'Salvar',
     submitCreate: 'Criar',
