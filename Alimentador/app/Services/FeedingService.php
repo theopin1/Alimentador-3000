@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use App\Enums\FeedingEventStatus;
+use App\Exceptions\CommandNotPendingException;
 use App\Exceptions\ManualFeedAlreadyPendingException;
 use App\Models\Device;
 use App\Models\FeedingEvent;
 use App\Models\FeedingSchedule;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -125,6 +127,44 @@ final class FeedingService
         ]);
 
         return $event->fresh();
+    }
+
+    /** REQ-FEED-04/05: o comando pendente mais antigo e ainda válido, ou null. */
+    public function nextPendingCommand(Device $device): ?FeedingEvent
+    {
+        $this->expireStaleCommands($device);
+
+        return $this->pendingManualCommands($device)->first();
+    }
+
+    /**
+     * REQ-FEED-06/07: grava o resultado informado pelo dispositivo.
+     *
+     * @throws ModelNotFoundException se o comando não for deste dispositivo
+     * @throws CommandNotPendingException se o comando já tiver terminado
+     */
+    public function recordCommandResult(Device $device, int $commandId, FeedingEventStatus $status): FeedingEvent
+    {
+        return DB::transaction(function () use ($device, $commandId, $status) {
+            $event = $device->feedingEvents()
+                ->where('trigger_type', 'manual')
+                ->lockForUpdate()
+                ->findOrFail($commandId);
+
+            if ($event->status !== FeedingEventStatus::Pending) {
+                throw new CommandNotPendingException;
+            }
+
+            $event->update(['status' => $status, 'executed_at' => now()]);
+
+            Log::info('Resultado de alimentação manual recebido.', [
+                'device_id' => $device->id,
+                'event_id' => $event->id,
+                'status' => $status->value,
+            ]);
+
+            return $event;
+        });
     }
 
     /** Comandos manuais ainda aguardando o dispositivo, do mais antigo ao mais novo. */
