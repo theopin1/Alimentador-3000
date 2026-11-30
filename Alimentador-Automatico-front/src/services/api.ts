@@ -38,6 +38,12 @@ export const deviceTokenStorage = {
   },
 };
 
+/**
+ * Spec 006 (REQ-AUTH-05): evento disparado quando a API recusa o token do usuário
+ * (expirado ou revogado). O AuthProvider escuta e encerra a sessão.
+ */
+export const SESSION_EXPIRED_EVENT = 'alimentador:session-expired';
+
 export const api: AxiosInstance = axios.create({
   baseURL,
   timeout,
@@ -66,6 +72,7 @@ api.interceptors.response.use(
   (error: AxiosError<{ message?: string; errors?: Record<string, string[]> }>) => {
     if (error.response?.status === 401) {
       tokenStorage.clear();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
 
     const payload: ApiErrorPayload = {
