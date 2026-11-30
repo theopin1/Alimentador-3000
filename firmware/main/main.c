@@ -21,6 +21,7 @@
 #include "driver/ledc.h"
 #include "cJSON.h"
 #include "sdkconfig.h"
+#include "schedule.h"
 
 /* Wi-Fi: credenciais recebidas pelo app ESP-Touch (SmartConfig) e salvas na NVS */
 /* Modo de teste: se existir main/wifi_dev.h (veja wifi_dev.h.example),
@@ -58,20 +59,12 @@ static volatile bool g_time_synced = false;
 #define SERVO_MIN_US     500
 #define SERVO_MAX_US     2400
 #define SERVO_OPEN_MS    3000
-#define TRIGGER_TOLERANCE_S 30
 #define CHECK_INTERVAL_MS 30000
 
-typedef struct {
-    int  hour;
-    int  minute;
-    int  days_of_week[7];
-    int  days_count;
-    bool is_active;
-} Schedule;
-
-#define MAX_SCHEDULES 10
-static Schedule g_schedules[MAX_SCHEDULES];
-static int      g_schedule_count = 0;
+/* Agendamentos e estado de disparo: lógica em components/schedule (spec 007).
+ * Só a feeder_task acessa estas variáveis. */
+static schedule_list_t g_schedules;
+static feeder_state_t  g_feeder_state;
 
 static const char *TAG = "ALIMENTATRON";
 static EventGroupHandle_t wifi_event_group;
@@ -375,8 +368,8 @@ static void fetch_schedules(void) {
     esp_http_client_set_header(client, "X-Device-Token", TOKEN);
     esp_http_client_set_header(client, "Connection", "close");
 
-    char response[1024] = {0};
-    int  response_len   = 0;
+    static char response[SCHEDULE_RESPONSE_MAX];
+    int response_len = 0;
 
     esp_err_t err = esp_http_client_open(client, 0);
     if (err == ESP_OK) {
@@ -391,45 +384,17 @@ static void fetch_schedules(void) {
         return;
     }
 
-    // Parse JSON
-    cJSON *root = cJSON_Parse(response);
-    if (!root) { ESP_LOGE(TAG, "JSON inválido"); return; }
-
-    cJSON *schedules_arr = cJSON_GetObjectItem(root, "schedules");
-    if (!cJSON_IsArray(schedules_arr)) { cJSON_Delete(root); return; }
-
-    g_schedule_count = 0;
-    cJSON *item;
-    cJSON_ArrayForEach(item, schedules_arr) {
-        if (g_schedule_count >= MAX_SCHEDULES) break;
-
-        cJSON *active = cJSON_GetObjectItem(item, "is_active");
-        if (!cJSON_IsTrue(active)) continue; // ignora inativos
-
-        cJSON *time_str = cJSON_GetObjectItem(item, "scheduled_time");
-        if (!cJSON_IsString(time_str)) continue;
-
-        Schedule *s = &g_schedules[g_schedule_count];
-
-        // Parse "08:00:00"
-        sscanf(time_str->valuestring, "%d:%d", &s->hour, &s->minute);
-        s->is_active  = true;
-        s->days_count = 0;
-
-        cJSON *days = cJSON_GetObjectItem(item, "days_of_week");
-        cJSON *day;
-        cJSON_ArrayForEach(day, days) {
-            if (s->days_count < 7)
-                s->days_of_week[s->days_count++] = day->valueint;
-        }
-
-        ESP_LOGI(TAG, "Schedule carregado: %02d:%02d (%d dias)",
-                 s->hour, s->minute, s->days_count);
-        g_schedule_count++;
+    if (!schedule_parse_json(response, (size_t)response_len, &g_schedules)) {
+        ESP_LOGE(TAG, "JSON inválido");
+        return;
     }
 
-    cJSON_Delete(root);
-    ESP_LOGI(TAG, "Total schedules ativos: %d", g_schedule_count);
+    for (size_t i = 0; i < g_schedules.count; i++) {
+        ESP_LOGI(TAG, "Schedule carregado: %02d:%02d (dias 0x%02x)",
+                 g_schedules.items[i].hour, g_schedules.items[i].minute,
+                 g_schedules.items[i].days_mask);
+    }
+    ESP_LOGI(TAG, "Total schedules ativos: %d", (int)g_schedules.count);
 }
 
 static bool should_feed_now(void) {
@@ -438,30 +403,12 @@ static bool should_feed_now(void) {
     time(&now);
     localtime_r(&now, &t);
 
-    // tm_wday: 0=dom, 1=seg ... 6=sab
-    // API usa:  1=seg ... 7=dom
-    int api_day = (t.tm_wday == 0) ? 7 : t.tm_wday;
-
-    int current_minutes = t.tm_hour * 60 + t.tm_min;
-    int current_seconds = current_minutes * 60 + t.tm_sec;
-
-    for (int i = 0; i < g_schedule_count; i++) {
-        Schedule *s = &g_schedules[i];
-
-        // Checa dia da semana
-        bool day_match = false;
-        for (int d = 0; d < s->days_count; d++) {
-            if (s->days_of_week[d] == api_day) { day_match = true; break; }
-        }
-        if (!day_match) continue;
-
-        // Checa horário com tolerância
-        int sched_seconds = s->hour * 3600 + s->minute * 60;
-        int diff = abs(current_seconds - sched_seconds);
-        if (diff <= TRIGGER_TOLERANCE_S) return true;
+    int32_t fired_id = 0;
+    bool fire = feeder_should_fire(&g_schedules, &t, g_time_synced, &g_feeder_state, &fired_id);
+    if (fire) {
+        ESP_LOGI(TAG, "Agendamento %ld disparado", (long)fired_id);
     }
-
-    return false;
+    return fire;
 }
 
 /* ---------- HTTP ---------- */
@@ -529,13 +476,12 @@ void feeder_task(void *pvParameter) {
     }
 
     ESP_LOGI(TAG, "Feeder pronto.");
-    bool feeding_done = false;
 
     while (1) {
         // Atualiza schedules da API periodicamente
         fetch_schedules();
 
-        if (g_schedule_count == 0) {
+        if (g_schedules.count == 0) {
             ESP_LOGI(TAG, "Nenhum agendamento ativo.");
         }
 
@@ -544,15 +490,10 @@ void feeder_task(void *pvParameter) {
             vTaskDelay(pdMS_TO_TICKS(5000)); // checa a cada 5s
 
             if (should_feed_now()) {
-                if (!feeding_done) {
-                    ESP_LOGI(TAG, "Horário bateu! Alimentando...");
-                    servo_set_angle(90);
-                    vTaskDelay(pdMS_TO_TICKS(SERVO_OPEN_MS));
-                    servo_set_angle(0);
-                    feeding_done = true;
-                }
-            } else {
-                feeding_done = false; // reseta fora da janela
+                ESP_LOGI(TAG, "Horário bateu! Alimentando...");
+                servo_set_angle(90);
+                vTaskDelay(pdMS_TO_TICKS(SERVO_OPEN_MS));
+                servo_set_angle(0);
             }
         }
     }

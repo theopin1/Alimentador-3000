@@ -1,0 +1,31 @@
+# Testes de unidade do firmware que rodam no computador (sem placa).
+# Usa o Unity e o cJSON que vêm no ESP-IDF; precisa de IDF_PATH definido.
+# Rodar: firmware/test/host/run.sh (dentro do container espressif/idf).
+cmake_minimum_required(VERSION 3.16)
+project(firmware_host_tests C)
+
+if(NOT DEFINED ENV{IDF_PATH})
+    message(FATAL_ERROR "IDF_PATH não definido: rode dentro do container espressif/idf")
+endif()
+set(IDF_PATH $ENV{IDF_PATH})
+set(COMPONENTS_DIR ${CMAKE_CURRENT_LIST_DIR}/../../components)
+
+set(CMAKE_C_STANDARD 11)
+
+add_library(unity STATIC ${IDF_PATH}/components/unity/unity/src/unity.c)
+target_include_directories(unity PUBLIC ${IDF_PATH}/components/unity/unity/src)
+
+add_library(cjson STATIC ${IDF_PATH}/components/json/cJSON/cJSON.c)
+target_include_directories(cjson PUBLIC ${IDF_PATH}/components/json/cJSON)
+
+add_library(schedule STATIC ${COMPONENTS_DIR}/schedule/schedule.c)
+target_include_directories(schedule PUBLIC ${COMPONENTS_DIR}/schedule/include)
+target_link_libraries(schedule PUBLIC cjson)
+target_compile_options(schedule PRIVATE -Wall -Wextra -Werror)
+
+add_executable(test_schedule test_schedule.c)
+target_link_libraries(test_schedule PRIVATE schedule unity)
+target_compile_options(test_schedule PRIVATE -Wall -Wextra -Werror)
+
+enable_testing()
+add_test(NAME schedule COMMAND test_schedule)
