@@ -88,11 +88,17 @@ final class FeedingService
         ]);
     }
 
-    public function getEventHistory(Device $device, int $perPage = 30): LengthAwarePaginator
+    /**
+     * REQ-HIST-06/07: histórico do mais novo para o mais antigo pela data efetiva
+     * (executed_at, ou created_at se ainda não executado), igual em qualquer banco.
+     */
+    public function getEventHistory(Device $device, int $perPage = 30, ?FeedingEventStatus $status = null): LengthAwarePaginator
     {
         return $device->feedingEvents()
             ->with('schedule:id,scheduled_time')
-            ->orderByDesc('executed_at')
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->orderByRaw('COALESCE(executed_at, created_at) DESC')
+            ->orderByDesc('id')
             ->paginate(min($perPage, 100));
     }
 
