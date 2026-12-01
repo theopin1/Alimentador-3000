@@ -51,15 +51,20 @@ O teste do app rodando (API e PostgreSQL no Docker, front no navegador e um disp
 ## 5. Contrato
 
 Sem mudança na API. Internamente:
-- o `PairDeviceModal` passa a seguir o padrão da spec 010: um componente interno com o `usePairDevice`, montado de novo a cada abertura com `key={useOpenCount(isOpen)}`, sem o efeito de `reset`;
+- o `PairDeviceModal` **mantém** o efeito que chama `reset()` quando o modal fecha, e o `reset` do `usePairDevice` passa a ser estável entre renders (`useCallback` sem dependências). Assim o efeito só roda quando `isOpen` muda, e o laço some;
+  - *Desvio do plano inicial:* o padrão `key={useOpenCount(isOpen)}` da spec 010 foi descartado aqui porque o `usePairDevice` (e com ele o `isSubmitting`) precisa continuar no `PairDeviceModal`: é ele que bloqueia o fechamento pelo Esc e pelo Cancelar durante o envio (`handleCancel`). Mover o hook para um componente interno com `key` tiraria esse estado do alcance do `Modal`;
 - `services/api.ts` ganha `errorMessage(error, fallback)`, que lê a mensagem tanto de um `Error` quanto do objeto do interceptor, e os dois formulários passam a usá-la.
 
 ## 8. Estratégia de testes
 
 Vitest + Testing Library + MSW: `PairDeviceModal.test.tsx` (AC-E2E-01 e 02), `ScheduleFormModal.test.tsx` (AC-E2E-03), `DeviceEditModal.test.tsx` (AC-E2E-04) e `alertUtils.test.ts` (AC-E2E-05). Depois, de novo no navegador: lista de alimentadores sem erros no console, recusa de horário repetido com a mensagem certa e alerta de umidade em português.
 
-## 11. Rastreabilidade (preencher ao implementar)
+## 11. Rastreabilidade
 
 | AC | Teste(s) |
 |---|---|
-| AC-E2E-01 … AC-E2E-05 | — |
+| AC-E2E-01 | `Alimentador-Automatico-front/src/pages/devices/components/PairDeviceModal.test.tsx` › "AC-E2E-01: fechado, não entra em laço de renderização" |
+| AC-E2E-02 | `Alimentador-Automatico-front/src/pages/devices/components/PairDeviceModal.test.tsx` › "AC-E2E-02: reabre com o formulário vazio" |
+| AC-E2E-03 | `Alimentador-Automatico-front/src/pages/device-detail/components/ScheduleFormModal.test.tsx` › "AC-E2E-03: mostra a mensagem que a API mandou ao recusar" |
+| AC-E2E-04 | `Alimentador-Automatico-front/src/pages/device-detail/components/DeviceEditModal.test.tsx` › "AC-E2E-04: mostra a mensagem que a API mandou ao recusar" |
+| AC-E2E-05 | `Alimentador-Automatico-front/src/pages/alerts/components/alertUtils.test.ts` › "AC-E2E-05: %s aparece como \"%s\"" (`it.each` com os 5 tipos) |
