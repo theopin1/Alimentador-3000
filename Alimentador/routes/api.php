@@ -33,6 +33,8 @@ Route::middleware(AuthenticateDevice::class)
         Route::get('/commands', [DeviceCommandController::class, 'index']);
         Route::post('/events', [DeviceEventController::class, 'store']);
         Route::post('/commands/{command}/result', [DeviceCommandController::class, 'result'])->whereNumber('command');
+        // Sinônimo usado pelo firmware da main antes do merge (fef6495); spec 004, AC-FEED-23.
+        Route::post('/commands/{command}/ack', [DeviceCommandController::class, 'result'])->whereNumber('command');
     });
 
 Route::middleware('auth:sanctum')

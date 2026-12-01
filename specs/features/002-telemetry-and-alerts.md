@@ -206,7 +206,7 @@ size_t telemetry_json(const telemetry_sample_t *s, float height_cm, char *buf, s
 | Q1 | Qual é a altura real do reservatório: 30 cm (firmware) ou 14 cm (API)? | Tratá-la como configuração do dispositivo (Kconfig), já que cada modelo físico pode ter uma altura diferente. A API usa o mesmo padrão só para leituras antigas. | **14 cm** (decisão do usuário, 30/11/2026). O `RESERVOIR_HEIGHT_CM = 30` do firmware está errado. |
 | Q2 | Limites dos alertas: ração < 15% (resolve ≥ 20%), temperatura > 35 °C (≤ 33), umidade > 75% (≤ 70)? | **Sim.** 12% de umidade do ar é impossível de atingir num ambiente real; 75% sustentado já favorece mofo na ração. Os limites ficam configuráveis. | aprovada a recomendação |
 | Q3 | Enviar o nível em porcentagem pelo firmware, em vez de a API converter cm em %? | **Sim.** A altura é uma característica física do aparelho; quem conhece o aparelho é o firmware. | aprovada a recomendação |
-| Q4 | Intervalo de telemetria: 60 s? | **Sim, configurável no Kconfig.** Nível de ração e clima mudam devagar; 3 s só enche o banco. | aprovada a recomendação |
+| Q4 | Intervalo de telemetria: 60 s? | **Sim, configurável no Kconfig.** Nível de ração e clima mudam devagar; 3 s só enche o banco. | aprovada a recomendação; **padrão mudado para 300 s (5 min)** pelo usuário em 30/11/2026, no merge com a `main` |
 | Q5 | Apagar leituras antigas (ex.: manter 90 dias)? | **Fora desta spec.** Com 60 s, o volume cai 20 vezes; a retenção vira uma tarefa agendada numa spec própria. | aprovada a recomendação |
 | Q6 | `read_at` sem fuso: recusar (422) ou usar a hora de recebimento? | **Usar a hora de recebimento.** Recusar quebraria os dispositivos com firmware antigo até serem atualizados. | aprovada a recomendação |
 

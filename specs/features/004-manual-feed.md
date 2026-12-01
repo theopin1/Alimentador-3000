@@ -123,6 +123,11 @@ TTL proposto: 2 minutos (ver Q1).
   - **When** alguém chama as rotas de ingest de comandos
   - **Then** recebe **401**
 
+- **AC-FEED-23** (REQ-FEED-06; adicionado no merge com a `main`)
+  - **Given** um alimentador gravado com o firmware da `main` (commit `fef6495`), que confirma em `POST /ingest/commands/{id}/ack`
+  - **When** ele confirma um comando pendente com `{"status":"success"}`
+  - **Then** recebe 200 e o comando fica `success`, como pela rota `/result`
+
 **Firmware (módulo puro, testado no computador)**
 - **AC-FEED-16** (REQ-FEED-08)
   - **Given** a resposta `{"commands":[{"id":7,"type":"feed","portion_grams":30,"expires_at":"…"}]}`
@@ -270,6 +275,7 @@ void command_mark_done(command_history_t *h, int32_t id);
 | AC-FEED-20 | `Alimentador-Automatico-front/src/hooks/useManualFeed.test.ts` › "AC-FEED-20: 202 vira resultado "sent" com o evento pendente"<br>`Alimentador-Automatico-front/src/pages/devices/components/DeviceCard.test.tsx` › "AC-FEED-20: avisa que o comando foi enviado, não que a comida foi liberada" |
 | AC-FEED-21 | `Alimentador-Automatico-front/src/hooks/useManualFeed.test.ts` › "AC-FEED-21: 409 vira resultado "alreadyPending" com a mensagem da API"<br>`Alimentador-Automatico-front/src/pages/devices/components/DeviceCard.test.tsx` › "AC-FEED-21: com 409, mostra a mensagem da API como aviso" |
 | AC-FEED-22 | `Alimentador-Automatico-front/src/pages/history/components/historyUtils.test.ts` › "AC-FEED-22: %s aparece como "%s"" |
+| AC-FEED-23 | `Alimentador/tests/Feature/Api/V1/DeviceCommandIngestTest.php::test_ack_route_from_older_firmware_also_completes_the_command` |
 
 Integração no firmware (`main.c`, sem teste automático, coberta pelo checklist):
 - REQ-FEED-08: `check_manual_command` na `feeder_task`, a cada 5 s.

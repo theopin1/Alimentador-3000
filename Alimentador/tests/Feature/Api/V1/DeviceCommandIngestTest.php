@@ -96,6 +96,18 @@ class DeviceCommandIngestTest extends TestCase
         $this->commands()->assertExactJson(['commands' => []]);
     }
 
+    #[Group('AC-FEED-23')]
+    public function test_ack_route_from_older_firmware_also_completes_the_command(): void
+    {
+        $event = $this->pendingFor($this->deviceA);
+
+        $this->postJson("/api/v1/ingest/commands/{$event->id}/ack", ['status' => 'success'], ['X-Device-Token' => self::TOKEN_A])
+            ->assertOk()
+            ->assertJsonPath('event.status', 'success');
+
+        $this->assertSame(FeedingEventStatus::Success, $event->fresh()->status);
+    }
+
     #[Group('AC-FEED-11')]
     public function test_failed_result_is_recorded(): void
     {

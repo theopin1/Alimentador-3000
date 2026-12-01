@@ -43,6 +43,7 @@ O dono cadastra no app os horários em que o alimentador solta ração. A spec 0
 - **REQ-SCH-04:** Quando `days_of_week` vier ausente, nulo ou vazio, na criação ou na edição, a API deve gravar todos os dias.
 - **REQ-SCH-05:** A API deve devolver `scheduled_time` sempre no formato `HH:MM`, em qualquer banco.
 - **REQ-SCH-06:** O app deve validar a porção entre 10 e 500 g antes de enviar.
+- **REQ-SCH-07:** A API e o app devem aceitar só horários com minutos múltiplos de 5 (decisão de produto, 30/11/2026; regra vinda do commit `fef6495` da `main`).
 
 ## 4. Critérios de aceitação
 
@@ -99,6 +100,16 @@ O dono cadastra no app os horários em que o alimentador solta ração. A spec 0
   - **When** o dono informa 5 g ou 600 g e salva
   - **Then** o app mostra *"Informe uma porção entre 10 e 500 g."* e não chama a API
 
+**Minutos de 5 em 5 (adicionado no merge com a `main`)**
+- **AC-SCH-12** (REQ-SCH-07)
+  - **Given** o dono do dispositivo
+  - **When** cria um agendamento às 08:03, ou edita um para 08:07
+  - **Then** recebe 422 com *"Escolha um horário com minutos de 5 em 5 (ex.: 08:30, 08:35, 08:40)."*; às 08:05, recebe 201
+- **AC-SCH-13** (REQ-SCH-07)
+  - **Given** o formulário de agendamento
+  - **When** o dono escolhe 08:03 e salva
+  - **Then** o app mostra a mesma mensagem e não chama a API; o campo de horário anda de 5 em 5 minutos (`step="300"`)
+
 ## 5. Contrato
 
 - `POST /api/v1/devices/{id}/schedules` e `PUT /api/v1/schedules/{id}`: mesmos campos de hoje. Novas recusas 422 para o limite de 20 (`scheduled_time` com a mensagem do AC-SCH-03) e para o horário duplicado (`scheduled_time` com a mensagem do AC-SCH-04).
@@ -133,6 +144,7 @@ O dono cadastra no app os horários em que o alimentador solta ração. A spec 0
 | Q1 | Horário duplicado conta agendamentos inativos? | **Sim.** Um inativo pode ser reativado depois e criar a duplicidade; bloquear sempre é mais simples de explicar. | aprovada a recomendação |
 | Q2 | `days_of_week` vazio na edição: "todos os dias" ou "manter como estava"? | **Todos os dias.** É o que o app mostra para a lista vazia; manter os dias antigos contradiz a tela. | aprovada a recomendação |
 | Q3 | Limite de 20 agendamentos? | **Manter 20**, igual ao firmware (spec 007). | aprovada a recomendação |
+| Q5 | Exigir minutos múltiplos de 5? | — | **Sim**, decisão do usuário (30/11/2026) no merge com a `main`. |
 | Q4 | Corrigir também a validação de porção no app? | **Sim**, alinhando com a API (10 a 500 g). | aprovada a recomendação |
 
 ## 11. Rastreabilidade
@@ -150,6 +162,8 @@ O dono cadastra no app os horários em que o alimentador solta ração. A spec 0
 | AC-SCH-09 | `Alimentador/tests/Feature/Api/V1/FeedingScheduleTest.php::test_only_owner_manages_schedules` |
 | AC-SCH-10 | `Alimentador/tests/Feature/Api/V1/FeedingScheduleTest.php::test_invalid_input_is_rejected` |
 | AC-SCH-11 | `Alimentador-Automatico-front/src/pages/device-detail/components/ScheduleFormModal.test.tsx` › "AC-SCH-11: %s g mostra o erro e não envia"<br>`Alimentador-Automatico-front/src/pages/device-detail/components/ScheduleFormModal.test.tsx` › "AC-SCH-11: 40 g é enviado" |
+| AC-SCH-12 | `Alimentador/tests/Feature/Api/V1/FeedingScheduleTest.php::test_minutes_must_be_multiples_of_five` |
+| AC-SCH-13 | `Alimentador-Automatico-front/src/pages/device-detail/components/ScheduleFormModal.test.tsx` › "AC-SCH-13: minutos fora de 5 em 5 mostram o erro e não enviam" |
 
 Os testes da API rodam no SQLite e no PostgreSQL 16. Os ACs de caracterização (01, 02, 09 e 10) passaram no código antigo antes das mudanças.
 

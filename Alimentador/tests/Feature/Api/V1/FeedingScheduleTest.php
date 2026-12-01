@@ -131,6 +131,19 @@ class FeedingScheduleTest extends TestCase
             ->assertOk()->assertJsonPath('schedules.0.scheduled_time', '08:00');
     }
 
+    #[Group('AC-SCH-12')]
+    public function test_minutes_must_be_multiples_of_five(): void
+    {
+        $this->create(['scheduled_time' => '08:03'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.scheduled_time.0', 'Escolha um horário com minutos de 5 em 5 (ex.: 08:30, 08:35, 08:40).');
+
+        $this->create(['scheduled_time' => '08:05'])->assertCreated();
+
+        $schedule = $this->device->feedingSchedules()->sole();
+        $this->update($schedule, ['scheduled_time' => '08:07'])->assertUnprocessable();
+    }
+
     #[Group('AC-SCH-09')]
     public function test_only_owner_manages_schedules(): void
     {

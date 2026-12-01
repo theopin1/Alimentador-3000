@@ -1,6 +1,6 @@
 # Firmware do Alimentador 3000
 
-Firmware ESP32 (ESP-IDF 5.5.4) que lê os sensores (HC-SR04 e DHT11), envia telemetria para a API e aciona o servo nos horários agendados.
+Firmware ESP32 (ESP-IDF 5.5.4) que lê os sensores (HC-SR04 e DHT11), envia telemetria para a API e aciona o motor (ponte H) nos horários agendados e nos pedidos do app.
 
 ## Configuração
 
@@ -16,7 +16,7 @@ idf.py menuconfig   # menu "Alimentador 3000"
 | `Token do dispositivo` | Token gerado pela API ao cadastrar o dispositivo |
 | `Fuso horário` | Formato POSIX TZ. Padrão `<-03>3` (Brasília) |
 | `Altura útil do reservatório (mm)` | Do sensor até o fundo vazio. Padrão 140 (14 cm) |
-| `Intervalo entre leituras de telemetria (s)` | Padrão 60 |
+| `Intervalo entre leituras de telemetria (s)` | Padrão 300 (5 min) |
 
 ## Agendamentos
 
@@ -39,6 +39,18 @@ docker run --rm -v "$PWD":/src:ro espressif/idf:v5.5.4 bash /src/test/host/run.s
 
 - **Uso normal:** na primeira vez, o dispositivo entra em modo de configuração e recebe a rede pelo app ESP-Touch (SmartConfig). Para apagar a rede salva, segure o botão BOOT por 3 s com a placa ligada.
 - **Testes locais:** copie `main/wifi_dev.h.example` para `main/wifi_dev.h` e preencha. Esse arquivo é ignorado pelo git.
+
+## Ligações
+
+| Peça | GPIO |
+|---|---|
+| HC-SR04 Trig / Echo | 4 / 22 |
+| DHT11 | 32 |
+| Ponte H IN1 / IN2 (motor DC) | 26 / 27 |
+| LED (aceso enquanto despeja) | 25 |
+| Botão BOOT (apaga o Wi‑Fi salvo, segurando 3 s) | 0 |
+
+A URL da API pode ser `http://` ou `https://`; o firmware usa o pacote de certificados do ESP-IDF para HTTPS.
 
 ## Partição da flash
 

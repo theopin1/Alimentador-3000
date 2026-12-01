@@ -125,6 +125,8 @@ No `main.c`, `hcsr04_read_cm` continua fazendo uma medição; a `telemetry_task`
   - deixar a placa 1 hora ligada e conferir no monitor que as falhas do DHT11 ficam raras (menos de 1 em cada 10 leituras);
   - conferir que o Wi‑Fi salvo continua funcionando depois de gravar a tabela de partições nova.
 
+**Atualização no merge com a `main` (30/11/2026):** o hardware mudou no commit `28be335`. O HC-SR04 passou para os pinos 4 (Trig) e 22 (Echo), com limite de 30 ms por medição e pull-down no Echo; com 5 medições, o pior caso da leitura do nível sobe para ~0,6 s, ainda muito abaixo do intervalo de 5 min. O servo saiu: o atuador agora é um motor DC numa ponte H (GPIO 26/27) com um LED no GPIO 25. O suporte a HTTPS (pacote de certificados) aumentou o binário em ~62 KB; a partição continua com 31% livre.
+
 ## 9. Fora de escopo
 
 - Compensar a velocidade do som pela temperatura: em 14 cm, a diferença entre 10 °C e 35 °C é de cerca de 6 mm, menos que a precisão do HC-SR04.

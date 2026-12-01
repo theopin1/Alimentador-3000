@@ -91,6 +91,11 @@ function ScheduleForm({ schedule, onSubmit, onClose }: ScheduleFormProps) {
       setError(deviceDetailStrings.scheduleForm.timeRequired);
       return;
     }
+    // Spec 003 (REQ-SCH-07): minutos de 5 em 5, como a API exige.
+    if (Number(time.split(':')[1]) % 5 !== 0) {
+      setError(deviceDetailStrings.scheduleForm.timeStep);
+      return;
+    }
     if (
       !Number.isFinite(portionValue) ||
       portionValue < MIN_PORTION_GRAMS ||
@@ -113,10 +118,10 @@ function ScheduleForm({ schedule, onSubmit, onClose }: ScheduleFormProps) {
       await onSubmit(payload);
     } catch (submitError) {
       setError(
-        submitError instanceof Error
-          ? submitError.message
-          : deviceDetailStrings.scheduleForm.saveError,
-      );
+    submitError instanceof Error
+      ? submitError.message
+      : deviceDetailStrings.scheduleForm.saveError,
+  );
     } finally {
       setIsSubmitting(false);
     }
@@ -127,6 +132,7 @@ function ScheduleForm({ schedule, onSubmit, onClose }: ScheduleFormProps) {
       <div className="flex justify-center rounded-xl bg-zinc-100 py-5">
         <input
           type="time"
+        step={300}
           value={time}
           onChange={(event) => setTime(event.target.value)}
           aria-label={deviceDetailStrings.scheduleForm.timeAriaLabel}

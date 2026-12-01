@@ -35,7 +35,7 @@ menu "Alimentador 3000"
 
     config ALIMENTADOR_TELEMETRY_INTERVAL_S
         int "Intervalo entre leituras de telemetria (s)"
-        default 60
+        default 300
         range 5 3600
         help
             De quanto em quanto tempo o alimentador envia nível, temperatura e umidade.

@@ -19,7 +19,7 @@
 #include "driver/gpio.h"
 #include "esp_timer.h"
 #include "rom/ets_sys.h"
-#include "driver/ledc.h"
+#include "esp_crt_bundle.h"
 #include "cJSON.h"
 #include "sdkconfig.h"
 #include "schedule.h"
@@ -46,9 +46,10 @@
 
 static volatile bool g_time_synced = false;
 
-#define TRIG_PIN GPIO_NUM_26
-#define ECHO_PIN GPIO_NUM_27
-#define TIMEOUT_US 3000
+/* HC-SR04 (pinos reais da placa, commit 28be335 da main) */
+#define TRIG_PIN GPIO_NUM_4
+#define ECHO_PIN GPIO_NUM_22
+#define TIMEOUT_US 30000 /* igual ao pulseIn(..., 30000) do Arduino */
 
 #define DHT_PIN GPIO_NUM_32
 
@@ -63,11 +64,11 @@ static volatile bool g_time_synced = false;
 #define RESERVOIR_HEIGHT_CM ((float)CONFIG_ALIMENTADOR_RESERVOIR_HEIGHT_MM / 10.0f)
 #define TELEMETRY_INTERVAL_MS (CONFIG_ALIMENTADOR_TELEMETRY_INTERVAL_S * 1000)
 
-#define SERVO_GPIO       GPIO_NUM_25
-#define SERVO_FREQ_HZ    50
-#define SERVO_MIN_US     500
-#define SERVO_MAX_US     2400
-#define SERVO_OPEN_MS    3000
+/* Motor DC via ponte H + LED indicador (substitui o servo; commit 28be335 da main) */
+#define MOTOR_IN1_GPIO   GPIO_NUM_26 /* IN1 (A-1A) da ponte H */
+#define MOTOR_IN2_GPIO   GPIO_NUM_27 /* IN2 (A-1B) da ponte H */
+#define LED_GPIO         GPIO_NUM_25 /* acende enquanto despeja */
+#define FEED_DURATION_MS 3000        /* tempo que o motor fica ligado */
 #define CHECK_INTERVAL_MS 30000
 
 /* Agendamentos e estado de disparo: lógica em components/schedule (spec 007).
@@ -171,6 +172,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
     }
 }
 
+#if !WIFI_DEV_MODE
 /* Segurar o botão BOOT (GPIO0) por 3 s com a placa ligada apaga a rede salva
  * e reinicia em modo de configuração. (Segurar no momento de ligar não serve:
  * GPIO0 em nível baixo no reset entra no modo de gravação do ESP32.) */
@@ -198,6 +200,7 @@ static void wifi_reset_button_task(void *arg) {
         }
     }
 }
+#endif
 
 void wifi_init_sta(void) {
     esp_netif_init();
@@ -283,11 +286,15 @@ void hcsr04_init(void) {
     gpio_config_t echo = {
         .pin_bit_mask = (1ULL << ECHO_PIN),
         .mode = GPIO_MODE_INPUT,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE, /* pino solto lê 0, não "flutua" */
     };
     gpio_config(&echo);
 }
 
 float hcsr04_read_cm(void) {
+    if (gpio_get_level(ECHO_PIN) == 1) {
+        ESP_LOGW(TAG, "HC-SR04: Echo já está alto antes do pulso (Echo no 5V ou Trig/Echo trocados?)");
+    }
     gpio_set_level(TRIG_PIN, 0);
     ets_delay_us(2);
     gpio_set_level(TRIG_PIN, 1);
@@ -296,12 +303,18 @@ float hcsr04_read_cm(void) {
 
     int64_t start = esp_timer_get_time();
     while (gpio_get_level(ECHO_PIN) == 0) {
-        if ((esp_timer_get_time() - start) > TIMEOUT_US) return -1;
+        if ((esp_timer_get_time() - start) > TIMEOUT_US) {
+            ESP_LOGD(TAG, "HC-SR04: Echo nunca subiu (sensor sem energia ou fio solto)");
+            return -1;
+        }
     }
 
     int64_t echo_start = esp_timer_get_time();
     while (gpio_get_level(ECHO_PIN) == 1) {
-        if ((esp_timer_get_time() - echo_start) > TIMEOUT_US) return -1;
+        if ((esp_timer_get_time() - echo_start) > TIMEOUT_US) {
+            ESP_LOGD(TAG, "HC-SR04: Echo não desceu (nada na frente do sensor ou longe demais)");
+            return -1;
+        }
     }
     int64_t echo_end = esp_timer_get_time();
 
@@ -358,38 +371,27 @@ esp_err_t dht11_read(float *temperature, float *humidity) {
     return sensors_dht11_decode(data, temperature, humidity) ? ESP_OK : ESP_ERR_INVALID_CRC;
 }
 
-/* ---------- Servo ---------- */
+/* ---------- Motor (ponte H) ---------- */
 
-static uint32_t servo_angle_to_duty(uint8_t angle) {
-    uint32_t max_duty = (1 << 14) - 1;
-    uint32_t pulse_us = SERVO_MIN_US + ((SERVO_MAX_US - SERVO_MIN_US) * angle / 180);
-    return (pulse_us * max_duty) / (1000000 / SERVO_FREQ_HZ);
+void motor_off(void) {
+    gpio_set_level(MOTOR_IN1_GPIO, 0);
+    gpio_set_level(MOTOR_IN2_GPIO, 0);
+    gpio_set_level(LED_GPIO, 0);
 }
 
-void servo_init(void) {
-    ledc_timer_config_t timer = {
-        .speed_mode      = LEDC_LOW_SPEED_MODE,
-        .timer_num       = LEDC_TIMER_0,
-        .duty_resolution = LEDC_TIMER_14_BIT,
-        .freq_hz         = SERVO_FREQ_HZ,
-        .clk_cfg         = LEDC_AUTO_CLK,
-    };
-    ledc_timer_config(&timer);
-
-    ledc_channel_config_t channel = {
-        .gpio_num   = SERVO_GPIO,
-        .speed_mode = LEDC_LOW_SPEED_MODE,
-        .channel    = LEDC_CHANNEL_0,
-        .timer_sel  = LEDC_TIMER_0,
-        .duty       = servo_angle_to_duty(0),
-        .hpoint     = 0,
-    };
-    ledc_channel_config(&channel);
+void motor_on(void) {
+    gpio_set_level(LED_GPIO, 1);
+    gpio_set_level(MOTOR_IN1_GPIO, 0);
+    gpio_set_level(MOTOR_IN2_GPIO, 1);
 }
 
-void servo_set_angle(uint8_t angle) {
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, servo_angle_to_duty(angle));
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+void motor_init(void) {
+    gpio_config_t out = {
+        .pin_bit_mask = (1ULL << MOTOR_IN1_GPIO) | (1ULL << MOTOR_IN2_GPIO) | (1ULL << LED_GPIO),
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    gpio_config(&out);
+    motor_off();
 }
 
 /* GET com o token do dispositivo. Retorna o status HTTP (0 se não conectou)
@@ -400,6 +402,7 @@ static int http_get(const char *url, char *buf, size_t cap, int *len) {
         .method     = HTTP_METHOD_GET,
         .timeout_ms = 10000,
         .keep_alive_enable = false,
+        .crt_bundle_attach = esp_crt_bundle_attach, /* HTTPS (bundle de certificados do ESP-IDF) */
     };
 
     esp_http_client_handle_t client = esp_http_client_init(&config);
@@ -428,6 +431,7 @@ static int http_post_json(const char *url, const char *body) {
         .timeout_ms            = 10000,
         .disable_auto_redirect = true,
         .keep_alive_enable     = false,
+        .crt_bundle_attach     = esp_crt_bundle_attach, /* HTTPS */
     };
 
     esp_http_client_handle_t client = esp_http_client_init(&config);
@@ -534,14 +538,14 @@ static bool should_feed_now(schedule_t *fired) {
 /* ---------- Alimentação ---------- */
 
 static void dispense(void) {
-    servo_set_angle(90);
-    vTaskDelay(pdMS_TO_TICKS(SERVO_OPEN_MS));
-    servo_set_angle(0);
+    motor_on();
+    vTaskDelay(pdMS_TO_TICKS(FEED_DURATION_MS));
+    motor_off();
 }
 
 /* Spec 004: busca um comando manual, executa uma única vez e confirma.
  * Se a confirmação falhar, o comando volta na próxima consulta e é só
- * reconfirmado, sem acionar o servo de novo (REQ-FEED-09). */
+ * reconfirmado, sem acionar o motor de novo (REQ-FEED-09). */
 static command_history_t g_command_history;
 
 static void check_manual_command(void) {
@@ -606,8 +610,7 @@ static void send_pending_feed_report(void) {
 /* ---------- Feeder Task ---------- */
 
 void feeder_task(void *pvParameter) {
-    servo_init();
-    servo_set_angle(0);
+    motor_init();
     feeder_state_load();
 
     // Espera Wi-Fi antes de buscar schedules
