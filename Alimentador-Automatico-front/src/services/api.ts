@@ -88,6 +88,25 @@ api.interceptors.response.use(
   },
 );
 
+/**
+ * Spec 011 (REQ-E2E-03): mensagem de um erro vindo da API ou do app.
+ * O interceptor acima rejeita com um objeto simples ({ message, status }), não com um Error;
+ * quem só testava `instanceof Error` caía sempre no texto genérico.
+ */
+export function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof (error as { message: unknown }).message === 'string' &&
+    (error as { message: string }).message !== ''
+  ) {
+    return (error as { message: string }).message;
+  }
+  return fallback;
+}
+
 export const deviceApi: AxiosInstance = axios.create({
   baseURL,
   timeout,

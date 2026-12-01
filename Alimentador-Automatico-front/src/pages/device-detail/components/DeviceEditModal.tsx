@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Modal, TextField, Button } from '../../../components/ui';
 import { deviceService } from '../../../services/device.service';
 import { useOpenCount } from '../../../hooks/useOpenCount';
+import { errorMessage } from '../../../services/api';
 import type { Device, UpdateDevicePayload } from '../../../services/types';
 import { commonStrings, deviceDetailStrings } from '../../../strings/pt-br';
 
@@ -85,11 +86,7 @@ function DeviceEditForm({ device, onClose, onUpdated }: DeviceEditFormProps) {
       onUpdated?.(updated);
       onClose();
     } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : deviceDetailStrings.editModal.saveError,
-      );
+      setError(errorMessage(submitError, deviceDetailStrings.editModal.saveError));
     } finally {
       setIsSubmitting(false);
     }

@@ -21,9 +21,32 @@ describe('ScheduleFormModal', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  
+  it('AC-SCH-13: minutos fora de 5 em 5 mostram o erro e não enviam', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<ScheduleFormModal isOpen onClose={() => {}} onSubmit={onSubmit} />);
 
-  
+    const time = screen.getByLabelText(deviceDetailStrings.scheduleForm.timeAriaLabel);
+    await user.clear(time);
+    await user.type(time, '08:03');
+    await user.click(screen.getByRole('button', { name: deviceDetailStrings.scheduleForm.submitCreate }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Escolha um horário com minutos de 5 em 5 (ex.: 08:30, 08:35, 08:40).',
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(time).toHaveAttribute('step', '300');
+  });
+
+  it('AC-E2E-03: mostra a mensagem que a API mandou ao recusar', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockRejectedValue({ message: 'Já existe um agendamento neste horário.', status: 422 });
+    render(<ScheduleFormModal isOpen onClose={() => {}} onSubmit={onSubmit} />);
+
+    await user.click(screen.getByRole('button', { name: deviceDetailStrings.scheduleForm.submitCreate }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Já existe um agendamento neste horário.');
+  });
 
   it('AC-SCH-11: 40 g é enviado', async () => {
     const user = userEvent.setup();

@@ -9,6 +9,7 @@ import type {
 } from '../../../services/types';
 import { DAY_OPTIONS } from './scheduleUtils';
 import { useOpenCount } from '../../../hooks/useOpenCount';
+import { errorMessage } from '../../../services/api';
 import { commonStrings, deviceDetailStrings } from '../../../strings/pt-br';
 
 /** Spec 003 (REQ-SCH-06): mesmos limites da API (StoreFeedingScheduleRequest). */
@@ -117,11 +118,7 @@ function ScheduleForm({ schedule, onSubmit, onClose }: ScheduleFormProps) {
     try {
       await onSubmit(payload);
     } catch (submitError) {
-      setError(
-    submitError instanceof Error
-      ? submitError.message
-      : deviceDetailStrings.scheduleForm.saveError,
-  );
+      setError(errorMessage(submitError, deviceDetailStrings.scheduleForm.saveError));
     } finally {
       setIsSubmitting(false);
     }

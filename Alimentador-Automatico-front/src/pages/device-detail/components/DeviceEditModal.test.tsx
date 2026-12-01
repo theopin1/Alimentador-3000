@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { Device } from '../../../services/types';
-import { deviceDetailStrings } from '../../../strings/pt-br';
+import { commonStrings, deviceDetailStrings } from '../../../strings/pt-br';
+import { API, server } from '../../../test/server';
 import { DeviceEditModal } from './DeviceEditModal';
 
 const rex = { id: 1, name: 'Rex', location_lat: null, location_lng: null } as unknown as Device;
@@ -21,5 +23,18 @@ describe('DeviceEditModal', () => {
     rerender(<DeviceEditModal isOpen onClose={() => {}} device={rex} />);
 
     expect(screen.getByLabelText(deviceDetailStrings.editModal.nameLabel)).toHaveValue('Rex');
+  });
+
+  // Spec 011: a recusa da API aparece com a mensagem dela, não com o texto genérico.
+  it('AC-E2E-04: mostra a mensagem que a API mandou ao recusar', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.put(`${API}/v1/devices/1`, () => HttpResponse.json({ message: 'O nome é muito longo.' }, { status: 422 })),
+    );
+    render(<DeviceEditModal isOpen onClose={() => {}} device={rex} />);
+
+    await user.click(screen.getByRole('button', { name: commonStrings.save }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('O nome é muito longo.');
   });
 });
