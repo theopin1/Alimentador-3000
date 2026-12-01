@@ -50,7 +50,7 @@ static volatile bool g_time_synced = false;
 /* Endereço do back (Laravel). Mude só aqui.
  * Local:     "http://192.168.18.9:8000/api/v1/ingest"
  * Hospedado: "https://api.seudominio.com.br/api/v1/ingest"  (HTTPS já suportado) */
-#define API_BASE "http://192.168.18.9:8000/api/v1/ingest"
+#define API_BASE "https://polar-deepskyblue-shrew-97.hostingersite.com/api/v1/ingest"
 #define SCHEDULE_API_URL API_BASE "/schedules"
 #define API_URL API_BASE "/telemetry"
 #define COMMANDS_API_URL API_BASE "/commands"
