@@ -12,8 +12,9 @@
   "clangd.arguments": [
     "--background-index",
     "--query-driver=**",
-    "--compile-commands-dir=d:\\user\\MicroProj\\Alimentatron 3000\\build"
+    "--compile-commands-dir=${workspaceFolder}/build"
   ],
   "idf.portWin": "COM7",
-  "idf.flashType": "UART"
+  "idf.flashType": "UART",
+  "idf.port": "COM7"
 }

@@ -93,4 +93,5 @@ build/
 deploy/
 
 # Wi-Fi fixo para testes locais do firmware (nao versionar)
-firmware/main/wifi_dev.h
+firmware/main/wifi_dev.h*
+!firmware/main/wifi_dev.h.example

@@ -4,7 +4,7 @@ import { useManualFeed } from '../../../hooks/useManualFeed';
 import { manualFeedToast } from '../../../hooks/manualFeedToast';
 import { useToast } from '../../../hooks/useToast';
 import { useDisclosure } from '../../../hooks/useDisclosure';
-import { ConfirmDialog } from '../../../components/ui';
+import { ManualFeedDialog } from '../../../components/ManualFeedDialog';
 import type { Device, TelemetryReading } from '../../../services/types';
 import { commonStrings, devicesStrings } from '../../../strings/pt-br';
 
@@ -112,9 +112,9 @@ export function DeviceCard({ device, onSelect }: DeviceCardProps) {
     onConfirmOpen();
   }
 
-  async function handleConfirmFeed() {
+  async function handleConfirmFeed(grams: number) {
     try {
-      const toast = manualFeedToast(await feed(device.id), displayName);
+      const toast = manualFeedToast(await feed(device.id, { portion_grams: grams }), displayName);
       showToast(toast.message, toast.options);
       onConfirmClose();
     } catch (error) {
@@ -204,18 +204,15 @@ export function DeviceCard({ device, onSelect }: DeviceCardProps) {
       </div>
     </article>
 
-    <ConfirmDialog
+    <ManualFeedDialog
       isOpen={isConfirmOpen}
       onClose={() => {
         if (isFeeding) return;
         onConfirmClose();
       }}
       onConfirm={handleConfirmFeed}
-      title={commonStrings.feed.confirmTitle}
-      description={commonStrings.feed.confirmDescription(displayName)}
-      confirmLabel={commonStrings.feed.confirmLabel}
+      deviceName={displayName}
       isLoading={isFeeding}
-      variant="primary"
     />
     </>
   );

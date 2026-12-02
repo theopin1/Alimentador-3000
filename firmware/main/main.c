@@ -27,6 +27,7 @@
 #include "feed_report.h"
 #include "telemetry.h"
 #include "sensors.h"
+#include "dispense.h"
 
 /* Wi-Fi: credenciais recebidas pelo app ESP-Touch (SmartConfig) e salvas na NVS */
 /* Modo de teste: se existir main/wifi_dev.h (veja wifi_dev.h.example),
@@ -68,7 +69,10 @@ static volatile bool g_time_synced = false;
 #define MOTOR_IN1_GPIO   GPIO_NUM_26 /* IN1 (A-1A) da ponte H */
 #define MOTOR_IN2_GPIO   GPIO_NUM_27 /* IN2 (A-1B) da ponte H */
 #define LED_GPIO         GPIO_NUM_25 /* acende enquanto despeja */
-#define FEED_DURATION_MS 3000        /* tempo que o motor fica ligado */
+/* Tempo de motor calculado pelos gramas pedidos (components/dispense). */
+#define FEED_MS_PER_GRAM        CONFIG_ALIMENTADOR_FEED_MS_PER_GRAM
+#define FEED_LEVEL_COMP_PCT     CONFIG_ALIMENTADOR_FEED_LEVEL_COMP_PCT
+#define MANUAL_DEFAULT_GRAMS    CONFIG_ALIMENTADOR_MANUAL_DEFAULT_GRAMS
 #define CHECK_INTERVAL_MS 30000
 
 /* Agendamentos e estado de disparo: lógica em components/schedule (spec 007).
@@ -537,9 +541,22 @@ static bool should_feed_now(schedule_t *fired) {
 
 /* ---------- Alimentação ---------- */
 
-static void dispense(void) {
+/* Último nível do reservatório medido pela telemetria (%), ou -1 se ainda não há leitura.
+ * Usado para corrigir o tempo do motor: cheio sai mais ração por segundo, vazio sai menos. */
+static volatile float g_last_level_percent = -1.0f;
+
+static void dispense(uint16_t grams) {
+    float level = g_last_level_percent;
+    uint32_t ms = dispense_duration_ms(grams, level, FEED_MS_PER_GRAM, FEED_LEVEL_COMP_PCT);
+    if (level >= 0.0f) {
+        ESP_LOGI(TAG, "Liberando %u g: motor por %lu ms (reservatório em %.0f%%)",
+                 (unsigned)grams, (unsigned long)ms, level);
+    } else {
+        ESP_LOGI(TAG, "Liberando %u g: motor por %lu ms (nível desconhecido)",
+                 (unsigned)grams, (unsigned long)ms);
+    }
     motor_on();
-    vTaskDelay(pdMS_TO_TICKS(FEED_DURATION_MS));
+    vTaskDelay(pdMS_TO_TICKS(ms));
     motor_off();
 }
 
@@ -563,8 +580,9 @@ static void check_manual_command(void) {
     if (command_already_done(&g_command_history, cmd.id)) {
         ESP_LOGW(TAG, "Comando %ld já executado; reenviando confirmação", (long)cmd.id);
     } else {
+        uint16_t grams = cmd.portion_grams > 0 ? cmd.portion_grams : MANUAL_DEFAULT_GRAMS;
         ESP_LOGI(TAG, "Comando manual %ld: alimentando...", (long)cmd.id);
-        dispense();
+        dispense(grams);
         command_mark_done(&g_command_history, cmd.id);
     }
 
@@ -637,7 +655,7 @@ void feeder_task(void *pvParameter) {
             schedule_t fired;
             if (should_feed_now(&fired)) {
                 ESP_LOGI(TAG, "Horário bateu! Alimentando...");
-                dispense();
+                dispense(fired.portion_grams);
                 feed_report_t report = {
                     .schedule_id   = fired.id,
                     .portion_grams = fired.portion_grams,
@@ -674,6 +692,10 @@ void telemetry_task(void *pvParameter) {
         float distance = -1.0f;
         sample.has_distance = sensors_distance_median(samples, SENSORS_ULTRASONIC_SAMPLES, &distance);
         sample.distance_cm = distance;
+        if (sample.has_distance) {
+            g_last_level_percent = telemetry_reservoir_percent(distance, RESERVOIR_HEIGHT_CM);
+            ESP_LOGI(TAG, "HC-SR04: distância %.1f cm (nível %.0f%%)", distance, g_last_level_percent);
+        }
         if (!sample.has_distance) {
             ESP_LOGW(TAG, "HC-SR04: menos de %d medições válidas; nível vai como null",
                      SENSORS_ULTRASONIC_MIN_VALID);

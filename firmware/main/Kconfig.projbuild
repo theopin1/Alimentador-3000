@@ -32,6 +32,8 @@ menu "Alimentador 3000"
             Distância do sensor HC-SR04 até o fundo do reservatório vazio.
             Usada para converter a distância medida em porcentagem de ração.
             Padrão: 140 mm (14 cm), a altura do modelo atual.
+            Para calibrar: com o reservatório vazio, veja no monitor a linha
+            "HC-SR04: distância ... cm" e use esse valor (em mm).
 
     config ALIMENTADOR_TELEMETRY_INTERVAL_S
         int "Intervalo entre leituras de telemetria (s)"
@@ -39,5 +41,28 @@ menu "Alimentador 3000"
         range 5 3600
         help
             De quanto em quanto tempo o alimentador envia nível, temperatura e umidade.
+
+    config ALIMENTADOR_FEED_MS_PER_GRAM
+        int "Tempo de motor por grama de ração (ms)"
+        default 300
+        range 20 5000
+        help
+            Quanto tempo o motor fica ligado para cada grama, com o reservatório
+            pela metade. Calibração: 10 g em ~3 s = 300 ms por grama.
+            Se sair mais ração que o pedido, diminua; se sair menos, aumente.
+
+    config ALIMENTADOR_FEED_LEVEL_COMP_PCT
+        int "Correção do fluxo pelo nível do reservatório (%)"
+        default 15
+        range 0 50
+        help
+            Com o reservatório cheio sai mais ração por segundo, e quase vazio sai menos.
+            15 = o motor gira 15 % menos tempo com o reservatório cheio e 15 % mais
+            quase vazio (em relação à metade). 0 desliga a correção.
+
+    config ALIMENTADOR_MANUAL_DEFAULT_GRAMS
+        int "Porção da liberação manual quando o app não informar (g)"
+        default 10
+        range 1 500
 
 endmenu

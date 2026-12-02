@@ -17,7 +17,7 @@ import { useDisclosure } from '../../hooks/useDisclosure';
 import { useToast } from '../../hooks/useToast';
 import type { InternalRoute } from '../../router/types';
 import type { FeedingEvent, ID, TelemetryReading } from '../../services/types';
-import { ConfirmDialog } from '../../components/ui';
+import { ManualFeedDialog } from '../../components/ManualFeedDialog';
 import { ReservoirGauge } from './components/ReservoirGauge';
 import { SchedulesSection } from './components/SchedulesSection';
 import { DeviceEditModal } from './components/DeviceEditModal';
@@ -109,9 +109,9 @@ export function DeviceDetailPage({
     device?.name?.trim() || commonStrings.deviceFallbackName(deviceId);
   const metrics = formatTelemetry(telemetry);
 
-  async function handleConfirmFeed() {
+  async function handleConfirmFeed(grams: number) {
     try {
-      const toast = manualFeedToast(await feed(deviceId), displayName);
+      const toast = manualFeedToast(await feed(deviceId, { portion_grams: grams }), displayName);
       showToast(toast.message, toast.options);
       onFeedConfirmClose();
       refetch();
@@ -249,18 +249,15 @@ export function DeviceDetailPage({
             }}
           />
 
-          <ConfirmDialog
+          <ManualFeedDialog
             isOpen={isFeedConfirmOpen}
             onClose={() => {
               if (isFeeding) return;
               onFeedConfirmClose();
             }}
             onConfirm={handleConfirmFeed}
-            title={commonStrings.feed.confirmTitle}
-            description={commonStrings.feed.confirmDescription(displayName)}
-            confirmLabel={commonStrings.feed.confirmLabel}
+            deviceName={displayName}
             isLoading={isFeeding}
-            variant="primary"
           />
         </>
       )}

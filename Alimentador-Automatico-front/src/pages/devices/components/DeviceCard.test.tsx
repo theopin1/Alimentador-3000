@@ -61,4 +61,67 @@ describe('DeviceCard: liberar comida (spec 004)', () => {
 
     expect(screen.getByText(label)).toBeInTheDocument();
   });
+
+  it('liberação manual: envia a quantidade escolhida', async () => {
+    let body: unknown = null;
+    server.use(
+      http.post(`${API}/v1/devices/1/feed`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ message: 'ok', event: { id: 9, status: 'pending' } }, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <DeviceCard device={device} />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: devicesStrings.card.feedAriaLabel }));
+    await user.click(screen.getByRole('button', { name: '30 g' }));
+    await user.click(screen.getByRole('button', { name: 'Liberar agora' }));
+
+    await screen.findByText('Comando enviado. O alimentador Rex vai liberar a comida em instantes.');
+    expect(body).toEqual({ portion_grams: 30 });
+  });
+
+  it('liberação manual: sem escolher, envia 10 g', async () => {
+    let body: unknown = null;
+    server.use(
+      http.post(`${API}/v1/devices/1/feed`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ message: 'ok', event: { id: 9, status: 'pending' } }, { status: 202 });
+      }),
+    );
+
+    await confirmFeed();
+
+    await screen.findByText('Comando enviado. O alimentador Rex vai liberar a comida em instantes.');
+    expect(body).toEqual({ portion_grams: 10 });
+  });
+
+  it('liberação manual: quantidade fora de 10–500 g mostra erro e não envia', async () => {
+    let called = false;
+    server.use(
+      http.post(`${API}/v1/devices/1/feed`, () => {
+        called = true;
+        return HttpResponse.json({}, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <DeviceCard device={device} />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: devicesStrings.card.feedAriaLabel }));
+    const input = screen.getByLabelText('Quantidade (g)');
+    await user.clear(input);
+    await user.type(input, '5');
+    await user.click(screen.getByRole('button', { name: 'Liberar agora' }));
+
+    expect(await screen.findByText('Escolha entre 10 g e 500 g.')).toBeInTheDocument();
+    expect(called).toBe(false);
+  });
 });

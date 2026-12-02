@@ -19,8 +19,13 @@ export const commonStrings = {
       `Comando enviado. O alimentador ${deviceName} vai liberar a comida em instantes.`,
     confirmTitle: 'Liberar comida',
     confirmDescription: (deviceName: string) =>
-      `Deseja liberar a comida do alimentador ${deviceName} agora?`,
+      `Quanto liberar agora no alimentador ${deviceName}?`,
     confirmLabel: 'Liberar agora',
+    presetsLabel: 'Quantidades sugeridas',
+    amountLabel: 'Quantidade (g)',
+    grams: (grams: number) => `${grams} g`,
+    invalidAmount: (min: number, max: number) => `Escolha entre ${min} g e ${max} g.`,
+    approxNote: 'A quantidade é aproximada: varia um pouco com o nível do reservatório.',
   },
   providerError: (hookName: string, providerName: string) =>
     `${hookName} deve ser usado dentro de <${providerName}>.`,

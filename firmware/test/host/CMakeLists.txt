@@ -66,3 +66,12 @@ add_executable(test_sensors test_sensors.c)
 target_link_libraries(test_sensors PRIVATE sensors unity)
 target_compile_options(test_sensors PRIVATE -Wall -Wextra -Werror)
 add_test(NAME sensors COMMAND test_sensors)
+
+add_library(dispense STATIC ${COMPONENTS_DIR}/dispense/dispense.c)
+target_include_directories(dispense PUBLIC ${COMPONENTS_DIR}/dispense/include)
+target_compile_options(dispense PRIVATE -Wall -Wextra -Werror)
+
+add_executable(test_dispense test_dispense.c)
+target_link_libraries(test_dispense PRIVATE dispense unity)
+target_compile_options(test_dispense PRIVATE -Wall -Wextra -Werror)
+add_test(NAME dispense COMMAND test_dispense)
