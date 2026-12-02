@@ -11,14 +11,15 @@ export const historyStrings = {
   triggerType: {
     manual: 'Manual',
     scheduled: 'Agendada',
+    scheduledAt: (time: string) => `Agendada · ${time}`,
     remote: 'Remota',
     default: 'Liberação',
   },
   status: {
     success: 'Concluída',
-    failure: 'Falhou',
+    failed: 'Falhou',
+    timeout: 'Não respondeu',
     pending: 'Pendente',
-    timeout: 'Não executada (alimentador offline)',
   },
 } as const;
 

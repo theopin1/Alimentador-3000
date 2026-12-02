@@ -1,6 +1,7 @@
 import { FiDroplet, FiBattery, FiThermometer, FiLoader } from 'react-icons/fi';
 import { LuPlay } from 'react-icons/lu';
 import { useManualFeed } from '../../../hooks/useManualFeed';
+import { manualFeedToast } from '../../../hooks/manualFeedToast';
 import { useToast } from '../../../hooks/useToast';
 import { useDisclosure } from '../../../hooks/useDisclosure';
 import { ConfirmDialog } from '../../../components/ui';
@@ -113,10 +114,8 @@ export function DeviceCard({ device, onSelect }: DeviceCardProps) {
 
   async function handleConfirmFeed() {
     try {
-      await feed(device.id);
-      showToast(commonStrings.feed.success(displayName), {
-        variant: 'success',
-      });
+      const toast = manualFeedToast(await feed(device.id), displayName);
+      showToast(toast.message, toast.options);
       onConfirmClose();
     } catch (error) {
       const message =
@@ -150,8 +149,20 @@ export function DeviceCard({ device, onSelect }: DeviceCardProps) {
           <h2 className="truncate text-base font-semibold text-zinc-900">
             {displayName}
           </h2>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            {devicesStrings.card.lastReading(formatReadAt(telemetry))}
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-400">
+            <span
+              className={`inline-flex items-center gap-1 font-medium ${
+                device.is_online ? 'text-emerald-600' : 'text-zinc-500'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${device.is_online ? 'bg-emerald-500' : 'bg-zinc-400'}`}
+              />
+              {device.is_online ? devicesStrings.card.online : devicesStrings.card.offline}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{devicesStrings.card.lastReading(formatReadAt(telemetry))}</span>
           </p>
         </div>
         <button

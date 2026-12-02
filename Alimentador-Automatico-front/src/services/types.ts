@@ -21,6 +21,10 @@ export interface Device {
   location_lng: string | number | null;
   status: DeviceStatus;
   paired_at: ISODate | null;
+  /** Spec 001: última vez que o alimentador falou com a API. */
+  last_seen_at?: ISODate | null;
+  /** Spec 001: visto nos últimos 3 minutos. */
+  is_online?: boolean;
   created_at: ISODate;
   updated_at: ISODate;
   latest_telemetry?: TelemetryReading | null;
@@ -53,12 +57,20 @@ export interface FeedingSchedule {
 }
 
 export type FeedingTriggerType = 'manual' | 'scheduled' | 'remote' | string;
-export type FeedingEventStatus = 'pending' | 'success' | 'failure' | 'failed' | 'timeout' | string;
+/** Status de uma alimentação (spec 004). `string` cobre valores futuros da API. */
+export type FeedingEventStatus = 'pending' | 'success' | 'failed' | 'timeout' | string;
+
+/** Agendamento resumido que a API manda junto de cada evento (spec 009). */
+export interface FeedingEventSchedule {
+  id: ID;
+  scheduled_time: string;
+}
 
 export interface FeedingEvent {
   id: ID;
   device_id: ID;
   schedule_id: ID | null;
+  schedule?: FeedingEventSchedule | null;
   trigger_type: FeedingTriggerType;
   portion_grams: number;
   status: FeedingEventStatus;
@@ -66,7 +78,8 @@ export interface FeedingEvent {
   created_at: ISODate;
 }
 
-export type AlertSeverity = 'low' | 'medium' | 'high' | 'critical' | string;
+/** Severidades que a API usa (spec 002). `string` cobre valores futuros. */
+export type AlertSeverity = 'info' | 'warning' | 'critical' | string;
 
 export interface Alert {
   id: ID;

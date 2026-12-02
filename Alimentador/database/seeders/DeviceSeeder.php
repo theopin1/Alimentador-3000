@@ -2,27 +2,29 @@
 
 namespace Database\Seeders;
 
-use App\Models\Device;
+use App\Services\DeviceProvisioner;
 use Illuminate\Database\Seeder;
 
+/**
+ * Alimentadores de teste para desenvolvimento local (spec 005, REQ-PAIR-06).
+ * Os tokens são aleatórios e aparecem no terminal; nunca roda em produção.
+ */
 class DeviceSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
-    public function run(): void
+    public function run(DeviceProvisioner $provisioner): void
     {
-        // Cria um dispositivo de fábrica pronto para ser pareado pelo usuário
-        Device::create([
-            'serial_code' => 'FEEDER-ABC-12345',
-            'api_token'   => hash('sha256', 'plain-text-token-for-esp32-12345'),
-            'status'      => 'offline',
-        ]);
-        
-        Device::create([
-            'serial_code' => 'FEEDER-XYZ-98765',
-            'api_token'   => hash('sha256', 'plain-text-token-for-esp32-98765'),
-            'status'      => 'offline',
-        ]);
+        if (app()->environment('production')) {
+            $this->command?->warn('DeviceSeeder não roda em produção. Use php artisan device:provision.');
+
+            return;
+        }
+
+        $rows = [];
+        for ($i = 0; $i < 2; $i++) {
+            $created = $provisioner->provision();
+            $rows[] = [$created['device']->serial_code, $created['token']];
+        }
+
+        $this->command?->table(['Serial (etiqueta)', 'Token (firmware)'], $rows);
     }
 }

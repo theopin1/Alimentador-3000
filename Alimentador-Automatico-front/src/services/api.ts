@@ -38,6 +38,12 @@ export const deviceTokenStorage = {
   },
 };
 
+/**
+ * Spec 006 (REQ-AUTH-05): evento disparado quando a API recusa o token do usuário
+ * (expirado ou revogado). O AuthProvider escuta e encerra a sessão.
+ */
+export const SESSION_EXPIRED_EVENT = 'alimentador:session-expired';
+
 export const api: AxiosInstance = axios.create({
   baseURL,
   timeout,
@@ -66,6 +72,7 @@ api.interceptors.response.use(
   (error: AxiosError<{ message?: string; errors?: Record<string, string[]> }>) => {
     if (error.response?.status === 401) {
       tokenStorage.clear();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
 
     const payload: ApiErrorPayload = {
@@ -80,6 +87,25 @@ api.interceptors.response.use(
     return Promise.reject(payload);
   },
 );
+
+/**
+ * Spec 011 (REQ-E2E-03): mensagem de um erro vindo da API ou do app.
+ * O interceptor acima rejeita com um objeto simples ({ message, status }), não com um Error;
+ * quem só testava `instanceof Error` caía sempre no texto genérico.
+ */
+export function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof (error as { message: unknown }).message === 'string' &&
+    (error as { message: string }).message !== ''
+  ) {
+    return (error as { message: string }).message;
+  }
+  return fallback;
+}
 
 export const deviceApi: AxiosInstance = axios.create({
   baseURL,

@@ -6,7 +6,7 @@ import {
 } from 'react';
 import type { ReactNode } from 'react';
 import { authService } from '../services/auth.service';
-import { tokenStorage } from '../services/api';
+import { SESSION_EXPIRED_EVENT, tokenStorage } from '../services/api';
 import type { User } from '../services/types';
 import { AuthContext, type AuthContextValue } from './auth-context';
 
@@ -44,6 +44,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    const handleExpired = () => setUser(null);
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
   }, []);
 
   const signIn = useCallback((nextUser: User, token: string) => {

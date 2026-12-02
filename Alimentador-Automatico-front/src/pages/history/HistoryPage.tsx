@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { InternalLayout } from '../../components/layout/InternalLayout';
 import { useDevices } from '../../hooks/useDevices';
 import { useFeedingHistory } from '../../hooks/useFeedingHistory';
@@ -20,20 +20,11 @@ export function HistoryPage({ onNavigate, initialDeviceId }: HistoryPageProps) {
     refetch: refetchDevices,
   } = useDevices();
 
-  const [selectedDeviceId, setSelectedDeviceId] = useState<ID | null>(
-    initialDeviceId ?? null,
-  );
-
-  useEffect(() => {
-    if (selectedDeviceId !== null) return;
-    if (initialDeviceId != null) {
-      setSelectedDeviceId(initialDeviceId);
-      return;
-    }
-    if (devices.length > 0) {
-      setSelectedDeviceId(devices[0].id);
-    }
-  }, [devices, initialDeviceId, selectedDeviceId]);
+  // Spec 010 (REQ-FORM-02): só a escolha explícita do usuário vai para o estado;
+  // o alimentador exibido é derivado no render, sem efeito.
+  const [chosenDeviceId, setSelectedDeviceId] = useState<ID | null>(null);
+  const selectedDeviceId: ID | null =
+    chosenDeviceId ?? initialDeviceId ?? devices[0]?.id ?? null;
 
   const {
     events,

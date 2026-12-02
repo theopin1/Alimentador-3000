@@ -8,8 +8,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeaders
 {
-    
-
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);

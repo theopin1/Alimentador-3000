@@ -15,8 +15,8 @@ export const commonStrings = {
   deviceFallbackName: (id: number | string) => `Alimentador #${id}`,
   feed: {
     error: 'Não foi possível liberar a comida. Tente novamente.',
-    success: (deviceName: string) =>
-      `A comida do alimentador ${deviceName} foi liberada.`,
+    sent: (deviceName: string) =>
+      `Comando enviado. O alimentador ${deviceName} vai liberar a comida em instantes.`,
     confirmTitle: 'Liberar comida',
     confirmDescription: (deviceName: string) =>
       `Deseja liberar a comida do alimentador ${deviceName} agora?`,

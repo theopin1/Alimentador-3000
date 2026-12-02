@@ -1,0 +1,39 @@
+name: Front
+
+on:
+  push:
+    branches: [main]
+    paths: ['Alimentador-Automatico-front/**', '.github/workflows/front.yml']
+  pull_request:
+    paths: ['Alimentador-Automatico-front/**', '.github/workflows/front.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Alimentador-Automatico-front
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Alimentador-Automatico-front/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Testes
+        run: npm test
+
+      - name: Build (inclui checagem de tipos)
+        run: npm run build

@@ -1,0 +1,43 @@
+menu "Alimentador 3000"
+
+    config ALIMENTADOR_API_BASE_URL
+        string "URL base da API"
+        default "http://alimentador.local:8000"
+        help
+            Endereço da API Laravel, sem barra no final.
+            Exemplo: http://192.168.0.10:8000
+            O firmware acrescenta /api/v1/ingest/... a esta URL.
+
+    config ALIMENTADOR_DEVICE_TOKEN
+        string "Token do dispositivo (X-Device-Token)"
+        default ""
+        help
+            Token gerado pela API ao cadastrar o dispositivo.
+            Fica só no sdkconfig local, que não é versionado.
+            Nunca coloque o token direto no código.
+
+    config ALIMENTADOR_TZ
+        string "Fuso horário (formato POSIX TZ)"
+        default "<-03>3"
+        help
+            Fuso usado para interpretar os horários dos agendamentos.
+            Padrão: Brasília, UTC-3, sem horário de verão.
+            Exemplos: "<-04>4" (Manaus), "<-05>5" (Rio Branco).
+
+    config ALIMENTADOR_RESERVOIR_HEIGHT_MM
+        int "Altura útil do reservatório (mm)"
+        default 140
+        range 20 1000
+        help
+            Distância do sensor HC-SR04 até o fundo do reservatório vazio.
+            Usada para converter a distância medida em porcentagem de ração.
+            Padrão: 140 mm (14 cm), a altura do modelo atual.
+
+    config ALIMENTADOR_TELEMETRY_INTERVAL_S
+        int "Intervalo entre leituras de telemetria (s)"
+        default 300
+        range 5 3600
+        help
+            De quanto em quanto tempo o alimentador envia nível, temperatura e umidade.
+
+endmenu

@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { InternalLayout } from '../../components/layout/InternalLayout';
 import { useDeviceDetail } from '../../hooks/useDeviceDetail';
 import { useManualFeed } from '../../hooks/useManualFeed';
+import { manualFeedToast } from '../../hooks/manualFeedToast';
 import { useDisclosure } from '../../hooks/useDisclosure';
 import { useToast } from '../../hooks/useToast';
 import type { InternalRoute } from '../../router/types';
@@ -110,10 +111,8 @@ export function DeviceDetailPage({
 
   async function handleConfirmFeed() {
     try {
-      await feed(deviceId);
-      showToast(commonStrings.feed.success(displayName), {
-        variant: 'success',
-      });
+      const toast = manualFeedToast(await feed(deviceId), displayName);
+      showToast(toast.message, toast.options);
       onFeedConfirmClose();
       refetch();
     } catch (feedError) {

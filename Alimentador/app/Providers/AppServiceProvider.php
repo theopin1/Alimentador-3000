@@ -9,28 +9,19 @@ use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    
-
-    public function register(): void
-    {
-        
-    }
-
-    
+    public function register(): void {}
 
     public function boot(): void
     {
-        
+
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(120)->by($request->user()?->id ?: $request->ip());
         });
 
-        
-        RateLimiter::for('device', function (Request $request) {
-            $device = $request->get('authenticated_device');
-
-            return Limit::perMinute(60)->by($device?->id ?: $request->ip());
+        // Spec 005 (REQ-PAIR-02): tentativas de pareamento por usuário.
+        RateLimiter::for('pairing', function (Request $request) {
+            return Limit::perMinute((int) config('alimentador.pairing_attempts_per_minute'))
+                ->by('pairing:'.($request->user()?->id ?: $request->ip()));
         });
     }
 }
-

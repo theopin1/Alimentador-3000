@@ -13,15 +13,17 @@ function isApiErrorPayload(value: unknown): value is ApiErrorPayload {
   );
 }
 
-function extractMessage(error: unknown): string {
-  return isApiErrorPayload(error) ? error.message : commonStrings.feed.error;
-}
+/**
+ * Resultado de um pedido de alimentação manual (spec 004).
+ * - `sent`: a API aceitou e o alimentador vai executar.
+ * - `alreadyPending`: já havia um pedido aguardando o alimentador (HTTP 409).
+ */
+export type ManualFeedResult =
+  | { status: 'sent'; event: FeedingEvent }
+  | { status: 'alreadyPending'; message: string };
 
 export interface UseManualFeedResult {
-  feed: (
-    deviceId: ID,
-    payload?: ManualFeedPayload,
-  ) => Promise<FeedingEvent>;
+  feed: (deviceId: ID, payload?: ManualFeedPayload) => Promise<ManualFeedResult>;
   isFeeding: boolean;
 }
 
@@ -29,12 +31,17 @@ export function useManualFeed(): UseManualFeedResult {
   const [isFeeding, setIsFeeding] = useState(false);
 
   const feed = useCallback(
-    async (deviceId: ID, payload: ManualFeedPayload = {}) => {
+    async (deviceId: ID, payload: ManualFeedPayload = {}): Promise<ManualFeedResult> => {
       setIsFeeding(true);
       try {
-        return await feedingService.triggerManualFeed(deviceId, payload);
+        const event = await feedingService.triggerManualFeed(deviceId, payload);
+        return { status: 'sent', event };
       } catch (error) {
-        throw new Error(extractMessage(error));
+        if (isApiErrorPayload(error) && error.status === 409) {
+          return { status: 'alreadyPending', message: error.message };
+        }
+        const message = isApiErrorPayload(error) ? error.message : commonStrings.feed.error;
+        throw new Error(message, { cause: error });
       } finally {
         setIsFeeding(false);
       }

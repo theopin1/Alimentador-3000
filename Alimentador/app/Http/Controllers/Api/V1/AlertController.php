@@ -14,8 +14,6 @@ final class AlertController extends Controller
         private readonly AlertService $alertService,
     ) {}
 
-    
-
     public function index(Request $request): JsonResponse
     {
         $alerts = $this->alertService->listForUser(
@@ -26,8 +24,6 @@ final class AlertController extends Controller
         return response()->json($alerts);
     }
 
-    
-
     public function markAsRead(Request $request, Alert $alert): JsonResponse
     {
         $this->alertService->markAsRead($alert, $request->user());
@@ -36,7 +32,6 @@ final class AlertController extends Controller
             'message' => 'Alerta marcado como lido.',
         ]);
     }
-    
 
     public function resolve(Request $request, Alert $alert): JsonResponse
     {

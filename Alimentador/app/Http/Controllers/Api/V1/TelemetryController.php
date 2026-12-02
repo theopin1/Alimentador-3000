@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Requests\StoreTelemetryRequest;
 use App\Models\Device;
 use App\Services\TelemetryService;
@@ -16,12 +17,10 @@ final class TelemetryController extends Controller
         private readonly TelemetryService $telemetryService,
     ) {}
 
-    
-
     public function ingest(StoreTelemetryRequest $request): JsonResponse
     {
-        
-        $device = $request->get('authenticated_device');
+
+        $device = AuthenticateDevice::device($request);
 
         $reading = $this->telemetryService->ingest($device, $request->validated());
 
@@ -30,8 +29,6 @@ final class TelemetryController extends Controller
             'reading' => $reading,
         ], 201);
     }
-
-    
 
     public function index(Request $request, Device $device): JsonResponse
     {
@@ -44,8 +41,6 @@ final class TelemetryController extends Controller
 
         return response()->json($readings);
     }
-
-    
 
     public function latest(Device $device): JsonResponse
     {

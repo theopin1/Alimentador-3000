@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { deviceService } from '../services/device.service';
 import type { ApiErrorPayload } from '../services/api';
@@ -72,11 +72,13 @@ export function usePairDevice(options: UsePairDeviceOptions = {}) {
     }
   }
 
-  function reset() {
+  // Spec 011 (REQ-E2E-01): estável entre renders. O PairDeviceModal chama reset() num
+  // efeito que depende dele; recriado a cada render, isso virava um laço infinito.
+  const reset = useCallback(() => {
     setForm(INITIAL_STATE);
     setFieldErrors({});
     setFormError(null);
-  }
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

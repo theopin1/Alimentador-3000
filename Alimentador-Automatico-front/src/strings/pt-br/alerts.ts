@@ -15,17 +15,17 @@ export const alertsStrings = {
   severityLabel: (label: string) => `Gravidade: ${label}`,
   severity: {
     critical: 'Crítico',
-    high: 'Alta',
-    medium: 'Média',
-    low: 'Baixa',
+    warning: 'Atenção',
+    info: 'Informativo',
   },
   type: {
     low_reservoir: 'Reservatório baixo',
     empty_reservoir: 'Reservatório vazio',
     low_battery: 'Bateria baixa',
     device_offline: 'Dispositivo offline',
-    feeding_failure: 'Falha na alimentação',
+    feeding_failed: 'Falha na alimentação',
     high_temperature: 'Temperatura alta',
+    high_humidity: 'Umidade alta',
   } as Record<string, string>,
   detail: {
     title: 'Detalhes do alerta',
