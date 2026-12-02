@@ -63,7 +63,8 @@ static volatile bool g_time_synced = false;
 
 /* Spec 002 (Q1): altura útil do reservatório, em mm no Kconfig. */
 #define RESERVOIR_HEIGHT_CM ((float)CONFIG_ALIMENTADOR_RESERVOIR_HEIGHT_MM / 10.0f)
-#define TELEMETRY_INTERVAL_MS (CONFIG_ALIMENTADOR_TELEMETRY_INTERVAL_S * 1000)
+#define CLIMATE_INTERVAL_MS  (CONFIG_ALIMENTADOR_TELEMETRY_INTERVAL_S * 1000)   /* DHT11 */
+#define DISTANCE_INTERVAL_MS (CONFIG_ALIMENTADOR_DISTANCE_INTERVAL_S * 1000)    /* HC-SR04 + envio */
 
 /* Motor DC via ponte H + LED indicador (substitui o servo; commit 28be335 da main) */
 #define MOTOR_IN1_GPIO   GPIO_NUM_26 /* IN1 (A-1A) da ponte H */
@@ -679,6 +680,11 @@ void telemetry_task(void *pvParameter) {
     ESP_LOGI(TAG, "Wi-Fi ok, sincronizando tempo...");
     sync_time();
 
+    /* Última leitura do DHT11, repetida nos envios até a próxima leitura. */
+    bool  climate_ok = false;
+    float last_temp = 0.0f, last_hum = 0.0f;
+    int64_t next_climate_us = 0;   /* 0 = ler já na primeira volta */
+
     while (1) {
         telemetry_sample_t sample = { 0 };
 
@@ -704,10 +710,22 @@ void telemetry_task(void *pvParameter) {
                      distance, RESERVOIR_HEIGHT_CM);
         }
 
-        sample.has_climate = dht11_read(&sample.temperature_c, &sample.humidity_pct) == ESP_OK;
-        if (!sample.has_climate) {
-            ESP_LOGW(TAG, "DHT11: falha na leitura; temperatura e umidade vão como null");
+        int64_t now_us = esp_timer_get_time();
+        if (now_us >= next_climate_us) {
+            float t, h;
+            climate_ok = dht11_read(&t, &h) == ESP_OK;
+            if (climate_ok) {
+                last_temp = t;
+                last_hum = h;
+                ESP_LOGI(TAG, "DHT11: %.1f °C, %.0f%%", t, h);
+            } else {
+                ESP_LOGW(TAG, "DHT11: falha na leitura; temperatura e umidade vão como null");
+            }
+            next_climate_us = now_us + (int64_t)CLIMATE_INTERVAL_MS * 1000;
         }
+        sample.has_climate = climate_ok;
+        sample.temperature_c = last_temp;
+        sample.humidity_pct = last_hum;
 
         /* REQ-TEL-03/04: horário em UTC; sem NTP, null (a API usa a hora de recebimento). */
         sample.has_time = g_time_synced;
@@ -719,7 +737,7 @@ void telemetry_task(void *pvParameter) {
             ESP_LOGI(TAG, "Telemetria %s -> HTTP %d", body, status);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(TELEMETRY_INTERVAL_MS));   /* REQ-TEL-05 */
+        vTaskDelay(pdMS_TO_TICKS(DISTANCE_INTERVAL_MS));   /* REQ-TEL-05 */
     }
 }
 

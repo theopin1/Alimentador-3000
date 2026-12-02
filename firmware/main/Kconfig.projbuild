@@ -36,11 +36,19 @@ menu "Alimentador 3000"
             "HC-SR04: distância ... cm" e use esse valor (em mm).
 
     config ALIMENTADOR_TELEMETRY_INTERVAL_S
-        int "Intervalo entre leituras de telemetria (s)"
+        int "Intervalo entre leituras de temperatura e umidade (s)"
         default 300
         range 5 3600
         help
-            De quanto em quanto tempo o alimentador envia nível, temperatura e umidade.
+            De quanto em quanto tempo o DHT11 é lido. Entre uma leitura e outra,
+            os envios de nível repetem a última temperatura e umidade.
+
+    config ALIMENTADOR_DISTANCE_INTERVAL_S
+        int "Intervalo entre leituras do nível do reservatório (s)"
+        default 60
+        range 5 3600
+        help
+            De quanto em quanto tempo o HC-SR04 é lido e a telemetria é enviada.
 
     config ALIMENTADOR_FEED_MS_PER_GRAM
         int "Tempo de motor por grama de ração (ms)"
